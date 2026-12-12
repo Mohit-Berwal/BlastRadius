@@ -14,6 +14,12 @@ DEFAULT_REPOS = ["pallets/flask", "encode/httpx"]
 SUMMARY_MODEL = "claude-haiku-5-5"
 AGENT_MODEL = "claude-opus-5-5"
 
+# Local models for search (ONNX via fastembed; no API key, downloaded once to
+# <data_dir>/models). The embedder is trained on code and natural language.
+EMBED_MODEL = "jinaai/jina-embeddings-v2-base-code"
+EMBED_DIM = 768
+RERANK_MODEL = "jinaai/jina-reranker-v1-turbo-en"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -24,6 +30,10 @@ class Settings:
     @property
     def repos_dir(self) -> Path:
         return self.data_dir / "repos"
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
 
 
 def get_settings() -> Settings:

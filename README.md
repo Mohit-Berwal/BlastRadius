@@ -12,7 +12,7 @@ Targets for development and the eval benchmark: `pallets/flask`, `encode/httpx`.
 | --- | --- | --- |
 | 1 | Repo clone, tree-sitter AST chunking, git history, GitHub PRs/issues, Claude summaries | **done** |
 | 2 | Dependency/call graph + blast-radius traversal | **done** |
-| 3 | Hybrid search (pgvector + Postgres FTS, RRF) + cross-encoder rerank | needs pgvector |
+| 3 | Hybrid search (pgvector + Postgres FTS, RRF) + cross-encoder rerank | **done** |
 | 4 | Investigation agent + MCP server | |
 | 5 | Eval suite (40-60 real bug PRs) + demo | |
 
@@ -25,23 +25,42 @@ copy .env.example .env    # then fill in DATABASE_URL and GITHUB_TOKEN
 createdb -U postgres blastradius
 ```
 
+Phase 3 also needs the pgvector extension in Postgres (see below).
+
 Claude credentials: `ant auth login` (or set `ANTHROPIC_API_KEY`).
 
 ## Usage
 
 ```powershell
 .venv\Scripts\blastradius init-db
-.venv\Scripts\blastradius ingest              # flask + httpx: code, git history, PRs, issues
+.venv\Scripts\blastradius ingest              # flask + httpx: code, history, PRs, issues, graph, embeddings
 .venv\Scripts\blastradius summarize --limit 20   # trial run; drop --limit for all (~4k symbols)
 .venv\Scripts\blastradius stats
 .venv\Scripts\blastradius impact Flask.make_response   # what breaks if this changes
 .venv\Scripts\blastradius impact httpx/_urlparse.py    # ... or anything in this file
 .venv\Scripts\blastradius impact Headers.__init__ --json
 .venv\Scripts\blastradius build-graph               # rebuild the graph only (ingest does this too)
+.venv\Scripts\blastradius search "where are redirects followed"
+.venv\Scripts\blastradius search "timeout not applied to streaming" --kind issue --kind pr
+.venv\Scripts\blastradius embed                     # embeddings only (ingest does this too)
 ```
 
 `summarize` needs Claude credentials; the shipped `summaries/*.jsonl` already
 cover every library symbol, and `ingest` loads them.
+
+## How search works
+
+Symbols, PRs and issues are embedded locally with
+`jinaai/jina-embeddings-v2-base-code` (ONNX via fastembed, cached in
+`data/models`; no API key) into the pgvector `embeddings` table. Only new or
+changed items are re-embedded. The first run over both repos takes about 15
+minutes on a laptop CPU.
+
+A query runs two retrievers per kind: Postgres full-text (the query's terms
+OR-ed, identifiers split on `snake_case`/`camelCase`) and vector cosine
+distance. Their rankings are merged with Reciprocal Rank Fusion
+(`1/(60 + rank)`), and the top 30 are rescored by the cross-encoder
+`jinaai/jina-reranker-v1-turbo-en`. Use `--no-rerank` to skip that step.
 
 ## How impact analysis works
 
@@ -79,7 +98,7 @@ Phase 5 measures how much this misses against real bug-fix PRs.
    ```bat
    set "PGROOT=C:\Program Files\PostgreSQL\15"
    cd %TEMP%
-   git clone --branch v0.8.1 https://github.com/pgvector/pgvector.git
+   git clone --branch v0.8.7 https://github.com/pgvector/pgvector.git
    cd pgvector
    nmake /F Makefile.win
    nmake /F Makefile.win install
@@ -95,4 +114,7 @@ Phase 5 measures how much this misses against real bug-fix PRs.
 - `blastradius/ingest/pipeline.py`: writes everything to Postgres; idempotent re-ingest, summaries kept for unchanged code
 - `blastradius/graph/build.py`: call resolution, edges, file co-change
 - `blastradius/graph/impact.py`: reverse traversal, ranking, history for `impact`
+- `blastradius/search/embed.py`: incremental embedding of symbols, PRs, issues
+- `blastradius/search/hybrid.py`: full-text + vector retrieval, RRF, cross-encoder rerank
+- `blastradius/search/models.py`: local embedding/rerank models
 - `blastradius/db/*.sql`: migrations

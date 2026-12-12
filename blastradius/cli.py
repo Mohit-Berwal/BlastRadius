@@ -37,6 +37,7 @@ def ingest(
     max_prs: int = typer.Option(400, help="Most recently updated merged PRs to fetch"),
     max_issues: int = typer.Option(600, help="Most recently updated closed issues to fetch"),
     skip_github: bool = typer.Option(False, help="Only ingest code and git history"),
+    skip_embed: bool = typer.Option(False, help="Don't compute search embeddings (slow the first time)"),
 ) -> None:
     """Clone repos, chunk code by AST, ingest git history and GitHub PRs/issues."""
     settings = get_settings()
@@ -57,6 +58,8 @@ def ingest(
             if client:
                 console.print("github:", pipeline.ingest_github(conn, repo_id, full_name, client,
                                                                 max_prs, max_issues))
+            if not skip_embed:
+                console.print("embeddings:", _embed(conn, repo_id))
     if client:
         client.close()
 
@@ -227,6 +230,55 @@ def impact(
             t.add_row(f"#{p['number']}", p["merged"], p["title"],
                       ", ".join(f"#{n}" for n in p["bug_issues"]))
         console.print(t)
+
+
+def _embed(conn, repo_id: int) -> dict:
+    from rich.progress import Progress
+
+    from blastradius.search.embed import embed_repo
+    with Progress(console=console, transient=True) as bar:
+        task = bar.add_task("embedding", total=None)
+        return embed_repo(conn, repo_id, progress=lambda done, total: bar.update(task, completed=done, total=total))
+
+
+@app.command()
+def embed(repos: list[str] = typer.Argument(None)) -> None:
+    """Compute missing/stale search embeddings for symbols, PRs and issues."""
+    with db.connect() as conn:
+        db.migrate(conn)
+        for full_name in repos or DEFAULT_REPOS:
+            console.print(full_name, _embed(conn, pipeline.repo_id_for(conn, full_name)))
+
+
+@app.command()
+def search(
+    query: str = typer.Argument(..., help='Natural language or identifiers, e.g. "where are redirects followed"'),
+    repo: list[str] = typer.Option(None, help="Limit to owner/name (repeatable)"),
+    kind: list[str] = typer.Option(None, help="symbol | pr | issue (repeatable); default all"),
+    k: int = typer.Option(10, help="Results to show"),
+    no_rerank: bool = typer.Option(False, "--no-rerank", help="Skip the cross-encoder (faster)"),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Hybrid search: full-text + vector retrieval, fused with RRF, reranked by a cross-encoder."""
+    import json
+
+    from blastradius.search.hybrid import KINDS
+    from blastradius.search.hybrid import search as hybrid_search
+    kinds = tuple(kind) if kind else KINDS
+    if bad := [x for x in kinds if x not in KINDS]:
+        raise typer.BadParameter(f"unknown kind(s): {bad}")
+    with db.connect() as conn:
+        results = hybrid_search(conn, query, repo or None, kinds, k, not no_rerank)
+    if as_json:
+        console.print_json(json.dumps(results, default=str))
+        return
+    t = Table("#", "score", "kind", "result", "where", title=f"Search: {query}", title_justify="left",
+              show_lines=True)
+    for i, r in enumerate(results, 1):
+        score = f"{r['rerank']:.2f}" if "rerank" in r else f"{r['rrf']:.3f}"
+        body = f"[bold]{r['title']}[/]\n[dim]{r['snippet'] or ''}[/]"
+        t.add_row(str(i), score, r["kind"], body, f"{r['repo']}\n{r['ref']}")
+    console.print(t)
 
 
 @app.command()
