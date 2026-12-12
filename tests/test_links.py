@@ -22,3 +22,9 @@ def test_is_bug():
     assert is_bug(["type: bug"], "Something")
     assert is_bug([], "Fix crash on empty body")
     assert not is_bug(["docs"], "Improve docs")
+
+
+def test_noisy_references_dropped():
+    many = " ".join(f"#{n}" for n in range(1, 30)) + " fixes #500"
+    assert extract_issue_links(many) == {500: "closes"}
+    assert extract_issue_links("fixes #12", author="dependabot[bot]") == {}

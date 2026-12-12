@@ -17,14 +17,24 @@ _CLOSES_RE = re.compile(
 )
 _REF_RE = re.compile(r"(?<![\w/])#(\d+)\b")
 
+# A PR that mentions more issues than this is a changelog, release or
+# dependency-bump PR (Dependabot lists upstream projects' issue numbers);
+# its bare "#N" mentions say nothing about this repo's issues.
+MAX_REFERENCES = 10
+
 BUG_LABEL_HINTS = ("bug", "regression", "crash", "defect", "error")
 
 
-def extract_issue_links(text: str | None) -> dict[int, str]:
-    """Map issue number -> link type ('closes' wins over 'references')."""
-    if not text:
+def extract_issue_links(text: str | None, author: str | None = None) -> dict[int, str]:
+    """Map issue number -> link type ('closes' wins over 'references').
+
+    Bot-authored PRs yield no links, and bare references are dropped from PRs
+    that mention more than MAX_REFERENCES issues.
+    """
+    if not text or (author or "").endswith("[bot]"):
         return {}
-    links: dict[int, str] = {int(n): "references" for n in _REF_RE.findall(text)}
+    refs = {int(n) for n in _REF_RE.findall(text)}
+    links: dict[int, str] = {} if len(refs) > MAX_REFERENCES else dict.fromkeys(refs, "references")
     for n in _CLOSES_RE.findall(text):
         links[int(n)] = "closes"
     return links

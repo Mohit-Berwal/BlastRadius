@@ -44,6 +44,14 @@ class Symbol:
     code: str
     calls: list[str] = field(default_factory=list)
     bases: list[str] = field(default_factory=list)
+    # Facts for call resolution in the dependency graph (functions/methods):
+    #   locals:     var -> type expression ("Client", "self.app" keys too), from
+    #               `x = Client(...)`, `with Client() as x`, `x: Client = ...`
+    #   params:     param -> annotation text, in order ("" when unannotated)
+    #   returns:    returned/yielded expressions ("x", or a callee "make_app()")
+    #   return_ann: return annotation text
+    #   decorators: decorator expressions without "@"
+    meta: dict = field(default_factory=dict)
 
     @property
     def content_hash(self) -> str:
@@ -56,6 +64,8 @@ class ParsedFile:
     module: str
     imports: list[ImportRecord]
     symbols: list[Symbol]
+    # Module-level variables: name -> {"ann": annotation, "value": value expr}
+    globals: dict = field(default_factory=dict)
 
 
 def module_name_for(path: str) -> str:
@@ -166,6 +176,113 @@ def _collect_calls(body: Node, src: bytes) -> list[str]:
     return calls
 
 
+def _value_type_expr(node: Node | None, src: bytes) -> str | None:
+    """Type hint for an assigned value: `Client(...)` -> "Client()", `x` -> "x"."""
+    if node is None:
+        return None
+    if node.type == "await" and node.named_child_count:
+        node = node.named_children[0]
+    if node.type == "call":
+        fn = node.child_by_field_name("function")
+        if fn is not None and fn.type in ("identifier", "attribute"):
+            return _text(fn, src) + "()"
+        return None
+    if node.type in ("identifier", "attribute"):
+        return _text(node, src)
+    return None
+
+
+_BLOCKS = ("if_statement", "try_statement", "with_statement", "block", "else_clause",
+           "except_clause", "finally_clause", "elif_clause")
+
+
+def _assignments(container: Node | None, src: bytes) -> dict[str, dict[str, str]]:
+    """`name: Ann = value` at this level (descending into if/try blocks only)."""
+    out: dict[str, dict[str, str]] = {}
+    stack = list(reversed(container.named_children)) if container is not None else []
+    while stack:
+        node = stack.pop()
+        if node.type in _BLOCKS:
+            stack.extend(reversed(node.named_children))
+            continue
+        if node.type != "expression_statement" or not node.named_child_count:
+            continue
+        a = node.named_children[0]
+        if a.type != "assignment":
+            continue
+        left = a.child_by_field_name("left")
+        if left is None or left.type != "identifier":
+            continue
+        fact = {}
+        ann = _text(a.child_by_field_name("type"), src)
+        val = _value_type_expr(a.child_by_field_name("right"), src)
+        if ann:
+            fact["ann"] = ann
+        if val:
+            fact["value"] = val
+        if fact:
+            out.setdefault(_text(left, src), fact)
+    return out
+
+
+def _function_meta(fn: Node, body: Node | None, decorators: list[str], src: bytes) -> dict:
+    params: dict[str, str] = {}
+    pnode = fn.child_by_field_name("parameters")
+    for p in pnode.named_children if pnode is not None else []:
+        if p.type == "identifier":
+            params[_text(p, src)] = ""
+        elif p.type in ("typed_parameter", "default_parameter", "typed_default_parameter"):
+            name = p.child_by_field_name("name")
+            if name is None:
+                name = next((c for c in p.named_children if c.type == "identifier"), None)
+            if name is not None:
+                params[_text(name, src)] = _text(p.child_by_field_name("type"), src)
+
+    locals_: dict[str, str] = {}
+    returns: list[str] = []
+    stack = list(reversed(body.named_children)) if body is not None else []
+    while stack:  # source order, so the first assignment of a name wins
+        node = stack.pop()
+        if node.type in ("function_definition", "class_definition", "decorated_definition", "lambda"):
+            continue
+        if node.type == "assignment":
+            left = node.child_by_field_name("left")
+            if left is not None and left.type in ("identifier", "attribute"):
+                key = _text(left, src)
+                hint = _text(node.child_by_field_name("type"), src) or _value_type_expr(
+                    node.child_by_field_name("right"), src)
+                if hint and key not in locals_ and len(key) < 100:
+                    locals_[key] = hint
+        elif node.type == "as_pattern":
+            alias = node.child_by_field_name("alias")
+            target = alias.named_children[0] if alias is not None and alias.named_child_count else None
+            value = node.named_children[0] if node.named_child_count else None
+            if target is not None and target.type == "identifier":
+                hint = _value_type_expr(value, src)
+                if hint:
+                    locals_.setdefault(_text(target, src), hint)
+        elif node.type in ("return_statement", "yield"):
+            if node.named_child_count:
+                hint = _value_type_expr(node.named_children[0], src)
+                if hint and hint not in returns:
+                    returns.append(hint)
+        stack.extend(reversed(node.named_children))
+
+    meta: dict = {}
+    if params:
+        meta["params"] = params
+    if locals_:
+        meta["locals"] = locals_
+    if returns:
+        meta["returns"] = returns[:5]
+    ret = _text(fn.child_by_field_name("return_type"), src)
+    if ret:
+        meta["return_ann"] = ret
+    if decorators:
+        meta["decorators"] = decorators
+    return meta
+
+
 def _header_colon(def_node: Node) -> Node | None:
     """The ':' token that ends a def/class header (comments after it belong to the body)."""
     colon = None
@@ -230,11 +347,15 @@ def parse_python(path: str, source: bytes) -> ParsedFile:
                     continue
             if node.type not in ("function_definition", "class_definition"):
                 # Defs nested in if/try blocks at module or class level still count.
-                if node.type in ("if_statement", "try_statement", "with_statement", "block",
-                                 "else_clause", "except_clause", "finally_clause", "elif_clause"):
+                if node.type in _BLOCKS:
                     walk(node, parent_qn, parent_kind)
                 continue
 
+            decorators = [
+                _text(d, source).lstrip("@").strip()
+                for d in (outer.named_children if outer is not node else [])
+                if d.type == "decorator"
+            ]
             name = _text(node.child_by_field_name("name"), src=source)
             qn = f"{parent_qn}.{name}" if parent_qn else name
             body = node.child_by_field_name("body")
@@ -254,6 +375,7 @@ def parse_python(path: str, source: bytes) -> ParsedFile:
                     docstring=_docstring(body, source),
                     code=_class_skeleton(outer, node, source, lines),
                     bases=bases,
+                    meta={"attrs": attrs} if (attrs := _assignments(body, source)) else {},
                 ))
                 if body is not None:
                     walk(body, qn, "class")
@@ -267,10 +389,12 @@ def parse_python(path: str, source: bytes) -> ParsedFile:
                     docstring=_docstring(body, source),
                     code="\n".join(lines[start - 1 : end]),
                     calls=_collect_calls(body, source) if body is not None else [],
+                    meta=_function_meta(node, body, decorators, source),
                 ))
                 if body is not None:
                     walk(body, qn, "function")
 
     walk(root, module, None)
     imports = _parse_imports(root, source, module, is_package)
-    return ParsedFile(path=path, module=module, imports=imports, symbols=symbols)
+    return ParsedFile(path=path, module=module, imports=imports, symbols=symbols,
+                      globals=_assignments(root, source))

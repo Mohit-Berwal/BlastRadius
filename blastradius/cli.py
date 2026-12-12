@@ -8,6 +8,7 @@ from rich.table import Table
 
 from blastradius import db
 from blastradius.config import DEFAULT_REPOS, get_settings
+from blastradius.graph.build import build_graph
 from blastradius.ingest import git_history as gh
 from blastradius.ingest import pipeline
 from blastradius.ingest.github import GitHubClient
@@ -52,6 +53,7 @@ def ingest(
             conn.commit()
             console.print("code:", pipeline.ingest_code(conn, repo_id, path, full_name))
             console.print("history:", pipeline.ingest_history(conn, repo_id, path))
+            console.print("graph:", build_graph(conn, repo_id))
             if client:
                 console.print("github:", pipeline.ingest_github(conn, repo_id, full_name, client,
                                                                 max_prs, max_issues))
@@ -145,6 +147,86 @@ def add_summaries(
     console.print(f"merged {n}; rejected {len(bad)}")
     for b in bad[:20]:
         console.print(f"  [red]{b}[/]")
+
+
+@app.command("build-graph")
+def build_graph_cmd(repos: list[str] = typer.Argument(None)) -> None:
+    """(Re)build the dependency graph and co-change table from ingested data."""
+    with db.connect() as conn:
+        db.migrate(conn)
+        for full_name in repos or DEFAULT_REPOS:
+            console.print(full_name, build_graph(conn, pipeline.repo_id_for(conn, full_name)))
+
+
+@app.command()
+def impact(
+    target: str = typer.Argument(..., help="Qualified name (or dotted suffix: Flask.make_response), or a file path"),
+    repo: str = typer.Option(None, help="owner/name, when the name exists in several repos"),
+    depth: int = typer.Option(3, help="Max hops through the dependency graph"),
+    limit: int = typer.Option(20, help="Rows shown per section"),
+    as_json: bool = typer.Option(False, "--json", help="Print the full result as JSON"),
+) -> None:
+    """What could break if TARGET changes: dependents, affected tests, co-changed files, PR history."""
+    import json
+
+    from blastradius.graph.impact import analyze, find_targets
+    with db.connect() as conn:
+        targets = find_targets(conn, target, repo)
+        if not targets:
+            console.print(f"[red]No symbol or file matches {target!r}.[/]")
+            raise typer.Exit(1)
+        distinct = {t["qualified_name"] for t in targets}
+        if not target.endswith(".py") and len(distinct) > 1:
+            console.print(f"[yellow]{target!r} is ambiguous; use one of:[/]")
+            for t in targets[:30]:
+                console.print(f"  {t['qualified_name']}  [dim]{t['repo']} {t['path']}:{t['start_line']}[/]")
+            raise typer.Exit(1)
+        result = analyze(conn, targets, depth, limit)
+    if as_json:
+        console.print_json(json.dumps(result, default=str))
+        return
+
+    colour = {"high": "red", "medium": "yellow", "low": "green"}[result["risk"]]
+    console.rule(f"Blast radius in {result['repo']}")
+    for t in result["targets"][:10]:
+        console.print(f"  target: {t}")
+    if len(result["targets"]) > 10:
+        console.print(f"  ... and {len(result['targets']) - 10} more symbols in the file")
+    c = result["counts"]
+    console.print(f"  risk: [bold {colour}]{result['risk'].upper()}[/]   "
+                  f"{c['affected_code']} code symbols ({c['direct_dependents']} direct), "
+                  f"{c['affected_tests']} tests in {c['affected_test_files']} files, "
+                  f"{c['prs_touching_file']} past PRs ({c['bugfix_prs']} bug fixes), "
+                  f"{c['file_churn_90d']} commits in last 90 days")
+
+    def table(title: str, rows: list[dict]) -> None:
+        if not rows:
+            return
+        t = Table(title=title, title_justify="left")
+        for col in ("score", "hops", "symbol", "via", "location"):
+            t.add_column(col, overflow="fold")
+        for r in rows:
+            t.add_row(f"{r['score']:.2f}", str(r["depth"]), r["qualified_name"],
+                      f"{r['edge']}: {'.'.join(r['via'].split('.')[-2:])}" if r["via"] else "", r["location"])
+        console.print(t)
+
+    table("Affected code", result["affected_code"])
+    table("Affected tests", result["affected_tests"])
+    if result["test_files"]:
+        console.print("[bold]Run these test files:[/] " + " ".join(result["test_files"]))
+    if result["cochanged_files"]:
+        t = Table("file", "changed together", "share of target's commits",
+                  title="Usually changes together with the target (git history)", title_justify="left")
+        for r in result["cochanged_files"]:
+            t.add_row(r["path"], str(r["together"]), f"{r['ratio']:.0%}")
+        console.print(t)
+    if result["recent_prs"]:
+        t = Table("PR", "merged", "title", "fixed bug issues",
+                  title="Recent PRs touching the target's file", title_justify="left")
+        for p in result["recent_prs"]:
+            t.add_row(f"#{p['number']}", p["merged"], p["title"],
+                      ", ".join(f"#{n}" for n in p["bug_issues"]))
+        console.print(t)
 
 
 @app.command()

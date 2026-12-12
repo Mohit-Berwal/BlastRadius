@@ -71,14 +71,14 @@ def ingest_code(conn: psycopg.Connection, repo_id: int, repo_path: Path, full_na
                 n_errors += 1
                 continue
             file_id = conn.execute(
-                """INSERT INTO files (repo_id, path, language, module, imports, last_commit_sha)
-                   VALUES (%s, %s, 'python', %s, %s, %s)
+                """INSERT INTO files (repo_id, path, language, module, imports, globals, last_commit_sha)
+                   VALUES (%s, %s, 'python', %s, %s, %s, %s)
                    ON CONFLICT (repo_id, path) DO UPDATE
                      SET module = EXCLUDED.module, imports = EXCLUDED.imports,
-                         last_commit_sha = EXCLUDED.last_commit_sha
+                         globals = EXCLUDED.globals, last_commit_sha = EXCLUDED.last_commit_sha
                    RETURNING id""",
-                (repo_id, path, parsed.module,
-                 Jsonb([i.__dict__ for i in parsed.imports]), last_sha.get(path)),
+                (repo_id, path, parsed.module, Jsonb([i.__dict__ for i in parsed.imports]),
+                 Jsonb(parsed.globals), last_sha.get(path)),
             ).fetchone()["id"]
             n_files += 1
             with conn.cursor() as cur:
@@ -88,13 +88,13 @@ def ingest_code(conn: psycopg.Connection, repo_id: int, repo_path: Path, full_na
                     rows.append((
                         repo_id, file_id, s.kind, s.name, s.qualified_name, s.parent_qualified_name,
                         s.start_line, s.end_line, s.signature, s.docstring, s.code,
-                        Jsonb(s.calls), Jsonb(s.bases), summary, model, s.content_hash,
+                        Jsonb(s.calls), Jsonb(s.bases), Jsonb(s.meta), summary, model, s.content_hash,
                     ))
                 cur.executemany(
                     """INSERT INTO symbols (repo_id, file_id, kind, name, qualified_name,
                          parent_qualified_name, start_line, end_line, signature, docstring, code,
-                         calls, bases, summary, summary_model, content_hash)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                         calls, bases, meta, summary, summary_model, content_hash)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                        ON CONFLICT (repo_id, qualified_name, start_line) DO NOTHING""",
                     rows,
                 )
@@ -176,8 +176,11 @@ def ingest_github(
                        VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
                     [(repo_id, pr["number"], p, a, d) for p, a, d in files],
                 )
-                links = extract_issue_links(f"{pr['title']}\n{pr.get('body') or ''}")
+                links = extract_issue_links(f"{pr['title']}\n{pr.get('body') or ''}",
+                                            (pr.get("user") or {}).get("login"))
                 links.pop(pr["number"], None)
+                cur.execute("DELETE FROM pr_issue_links WHERE repo_id = %s AND pr_number = %s",
+                            (repo_id, pr["number"]))
                 cur.executemany(
                     """INSERT INTO pr_issue_links (repo_id, pr_number, issue_number, link_type)
                        VALUES (%s,%s,%s,%s)
