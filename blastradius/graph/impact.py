@@ -61,13 +61,26 @@ def _seed_ids(conn: psycopg.Connection, targets: list[dict]) -> set[int]:
     return ids
 
 
-def traverse(conn: psycopg.Connection, repo_id: int, seeds: set[int],
-             max_depth: int = 3, min_score: float = 0.05) -> dict[int, Hit]:
-    rev: dict[int, list[tuple[int, str, float]]] = defaultdict(list)
-    for e in conn.execute("SELECT src_id, dst_id, kind, confidence FROM edges WHERE repo_id = %s",
-                          (repo_id,)):
-        rev[e["dst_id"]].append((e["src_id"], e["kind"], e["confidence"]))
+def reverse_adjacency(edges) -> dict[int, list[tuple[int, str, float]]]:
+    """dst -> [(src, kind, confidence)]: who depends on each symbol.
 
+    Edges are (src_id, dst_id, kind, confidence), src depending on dst.
+    """
+    rev: dict[int, list[tuple[int, str, float]]] = defaultdict(list)
+    for src, dst, kind, conf in edges:
+        rev[dst].append((src, kind, conf))
+        if kind == "overrides":
+            # Calls are resolved to the method the receiver's declared type has,
+            # often a base class method (self.session_interface.save_session ->
+            # SessionInterface.save_session). At runtime they reach the override,
+            # so an affected override makes its base method's callers affected.
+            rev[src].append((dst, "dispatch", conf))
+    return rev
+
+
+def walk(rev: dict[int, list[tuple[int, str, float]]], seeds: set[int],
+         max_depth: int = 3, min_score: float = 0.05) -> dict[int, Hit]:
+    """Best-first reverse traversal; each symbol keeps its highest-scoring path."""
     best: dict[int, Hit] = {s: Hit(s, 0, 1.0, None, None) for s in seeds}
     heap = [(-1.0, s) for s in seeds]
     while heap:
@@ -76,6 +89,8 @@ def traverse(conn: psycopg.Connection, repo_id: int, seeds: set[int],
         if -neg < cur.score or cur.depth >= max_depth:
             continue
         for src, kind, conf in rev.get(node, []):
+            if cur.via_kind == "dispatch" and kind == "overrides":
+                continue  # reached a base method via one override: siblings aren't affected
             score = cur.score * conf * DECAY
             if score < min_score:
                 continue
@@ -84,6 +99,14 @@ def traverse(conn: psycopg.Connection, repo_id: int, seeds: set[int],
                 best[src] = Hit(src, cur.depth + 1, score, node, kind)
                 heapq.heappush(heap, (-score, src))
     return best
+
+
+def traverse(conn: psycopg.Connection, repo_id: int, seeds: set[int],
+             max_depth: int = 3, min_score: float = 0.05) -> dict[int, Hit]:
+    edges = conn.execute("SELECT src_id, dst_id, kind, confidence FROM edges WHERE repo_id = %s",
+                         (repo_id,)).fetchall()
+    rev = reverse_adjacency((e["src_id"], e["dst_id"], e["kind"], e["confidence"]) for e in edges)
+    return walk(rev, seeds, max_depth, min_score)
 
 
 def analyze(conn: psycopg.Connection, targets: list[dict], max_depth: int = 3,

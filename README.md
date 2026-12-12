@@ -13,7 +13,7 @@ Targets for development and the eval benchmark: `pallets/flask`, `encode/httpx`.
 | 1 | Repo clone, tree-sitter AST chunking, git history, GitHub PRs/issues, Claude summaries | **done** |
 | 2 | Dependency/call graph + blast-radius traversal | **done** |
 | 3 | Hybrid search (pgvector + Postgres FTS, RRF) + cross-encoder rerank | **done** |
-| 4 | Investigation agent + MCP server | |
+| 4 | Investigation agent + MCP server | MCP server **done**; agent next |
 | 5 | Eval suite (40-60 real bug PRs) + demo | |
 
 ## Setup (Windows)
@@ -48,6 +48,21 @@ Claude credentials: `ant auth login` (or set `ANTHROPIC_API_KEY`).
 `summarize` needs Claude credentials; the shipped `summaries/*.jsonl` already
 cover every library symbol, and `ingest` loads them.
 
+## Using it from Claude Code (MCP)
+
+`blastradius-mcp` is an MCP server (stdio) with read-only tools: `list_repos`,
+`search`, `impact`, `read_code`, `get_pr`, `get_issue`. Register it once:
+
+```powershell
+claude mcp add blastradius -- C:\path\to\BlastRadius\.venv\Scripts\blastradius-mcp.exe
+```
+
+or put the same command in a project `.mcp.json` (git-ignored here, since the
+path is machine-specific). Then ask Claude Code things like *"what breaks if I
+change save_session in Flask?"*. The search models load in the background when
+the server starts, so the first search takes a few seconds and later ones
+about one.
+
 ## How search works
 
 Symbols, PRs and issues are embedded locally with
@@ -78,7 +93,9 @@ inferred type, 0.3 or less when only the method name matched.
 
 `impact` walks the edges backwards from the target (for a class: the class and
 all its methods). Each hop scores `parent score x confidence x 0.85`, up to 3
-hops. It reports affected code and tests, the test files to run, files that
+hops. Overrides count both ways: a call resolved to a base method (the receiver's
+declared type) reaches the subclass implementations at runtime, so a changed
+override flags its base method's callers (edge `dispatch`). It reports affected code and tests, the test files to run, files that
 historically change in the same commits (`file_cochange`), and the PRs that
 touched the file, with the bug issues they closed. The risk label is a simple
 heuristic over those counts.
@@ -117,4 +134,5 @@ Phase 5 measures how much this misses against real bug-fix PRs.
 - `blastradius/search/embed.py`: incremental embedding of symbols, PRs, issues
 - `blastradius/search/hybrid.py`: full-text + vector retrieval, RRF, cross-encoder rerank
 - `blastradius/search/models.py`: local embedding/rerank models
+- `blastradius/mcp_server.py`: MCP server exposing search/impact/code/PR/issue tools
 - `blastradius/db/*.sql`: migrations

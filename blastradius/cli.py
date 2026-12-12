@@ -93,9 +93,7 @@ def _local_symbols(full_name: str, scope: str):
 
 
 def get_settings_dirs():
-    import os
-    from pathlib import Path
-    return Path(os.environ.get("BLASTRADIUS_DATA_DIR", "./data")).resolve() / "repos"
+    return get_settings().repos_dir
 
 
 @app.command()

@@ -17,6 +17,7 @@ from blastradius.config import EMBED_MODEL
 RRF_K = 60
 PER_LEG = 50          # candidates from each retriever
 RERANK_POOL = 30      # fused candidates the cross-encoder sees
+RERANK_CHARS = 800    # per candidate; longer barely changes the order but costs CPU
 KINDS = ("symbol", "pr", "issue")
 
 _STOP = {
@@ -76,7 +77,7 @@ def _details(conn: psycopg.Connection, kind: str, keys: list[str]) -> dict[str, 
             "kind": "symbol", "repo": r["repo"], "title": r["qualified_name"],
             "ref": f"{r['path']}:{r['start_line']}-{r['end_line']}",
             "snippet": r["summary"] or (r["docstring"] or "").split("\n")[0],
-            "rerank_text": f"{r['symbol_kind']} {r['qualified_name']}\n{r['summary'] or ''}\n{r['code'][:1200]}",
+            "rerank_text": f"{r['symbol_kind']} {r['qualified_name']}\n{r['summary'] or ''}\n{r['code']}"[:RERANK_CHARS],
         } for r in rows}
     table = "pull_requests" if kind == "pr" else "issues"
     extra = "summary" if kind == "pr" else "NULL::text AS summary"
@@ -92,7 +93,7 @@ def _details(conn: psycopg.Connection, kind: str, keys: list[str]) -> dict[str, 
         "kind": kind, "repo": r["repo"], "title": f"{label} #{r['number']}: {r['title']}",
         "ref": r["url"],
         "snippet": (r["summary"] or (r["body"] or "").strip().split("\n")[0])[:200],
-        "rerank_text": f"{r['title']}\n{r['summary'] or ''}\n{(r['body'] or '')[:1200]}",
+        "rerank_text": f"{r['title']}\n{r['summary'] or ''}\n{r['body'] or ''}"[:RERANK_CHARS],
     } for r in rows}
 
 

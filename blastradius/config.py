@@ -4,9 +4,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv
 
-load_dotenv()
+# Find .env from the current directory first, then from this package's checkout,
+# so commands work from any folder (an MCP client may start us elsewhere).
+_ENV_FILE = find_dotenv(usecwd=True) or str(Path(__file__).resolve().parent.parent / ".env")
+load_dotenv(_ENV_FILE)
+# Relative paths in .env (BLASTRADIUS_DATA_DIR=./data) are relative to the .env file.
+_BASE_DIR = Path(_ENV_FILE).resolve().parent if Path(_ENV_FILE).exists() else Path.cwd()
 
 # Default target repos for development and the eval benchmark.
 DEFAULT_REPOS = ["pallets/flask", "encode/httpx"]
@@ -43,5 +48,5 @@ def get_settings() -> Settings:
     return Settings(
         database_url=db,
         github_token=os.environ.get("GITHUB_TOKEN") or None,
-        data_dir=Path(os.environ.get("BLASTRADIUS_DATA_DIR", "./data")).resolve(),
+        data_dir=(_BASE_DIR / os.environ.get("BLASTRADIUS_DATA_DIR", "./data")).resolve(),
     )
