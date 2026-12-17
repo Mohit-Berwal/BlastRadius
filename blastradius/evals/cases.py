@@ -28,6 +28,7 @@ class Case:
     lib_files: list[str]
     test_files: list[str]
     hunks: dict[str, list[tuple[int, int]]] = field(default_factory=dict)  # old-side line ranges
+    fix: str = ""  # the commit that landed the PR
 
 
 def is_lib(repo: str, path: str) -> bool:
@@ -58,8 +59,10 @@ def _git(repo: Path, *args: str) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
-def build_cases(conn: psycopg.Connection, repos_dir: Path) -> tuple[list[Case], dict[str, int]]:
-    """All usable cases, oldest first, plus counts of what was left out and why."""
+def build_cases(conn: psycopg.Connection, repos_dir: Path,
+                only: tuple[str, int] | None = None) -> tuple[list[Case], dict[str, int]]:
+    """All usable cases, oldest first, plus counts of what was left out and why.
+    `only` = (repo, issue number) builds just that one."""
     rows = conn.execute(
         """SELECT DISTINCT ON (r.full_name, p.number)
                   r.full_name AS repo, p.number AS pr, p.merge_commit_sha AS sha, p.merged_at,
@@ -73,6 +76,8 @@ def build_cases(conn: psycopg.Connection, repos_dir: Path) -> tuple[list[Case], 
            ORDER BY r.full_name, p.number, i.number""", (list(LIB_PREFIXES),)).fetchall()
     cases, skipped = [], {"issue_opened_after_pr": 0, "commit_missing": 0, "no_library_file_changed": 0}
     for r in sorted(rows, key=lambda r: r["merged_at"]):
+        if only and (r["repo"], r["issue"]) != only:
+            continue
         if not r["issue_first"]:  # text may have been written knowing the fix
             skipped["issue_opened_after_pr"] += 1
             continue
@@ -89,7 +94,7 @@ def build_cases(conn: psycopg.Connection, repos_dir: Path) -> tuple[list[Case], 
             skipped["no_library_file_changed"] += 1
             continue
         cases.append(Case(r["repo"], r["pr"], r["issue"], r["title"], r["body"], base, lib,
-                          sorted(p for p in hunks if is_test_module(p)), hunks))
+                          sorted(p for p in hunks if is_test_module(p)), hunks, r["sha"]))
     return cases, skipped
 
 

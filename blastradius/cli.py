@@ -308,6 +308,53 @@ def investigate(
         Path(out).write_text(r.report, encoding="utf-8")
 
 
+@app.command()
+def replay(
+    repo: str = typer.Argument(..., help="owner/name"),
+    issue: int = typer.Argument(..., help="Number of an issue that a merged PR closed"),
+    out: str = typer.Option(None, help="Also save the report and the real fix to this markdown file"),
+) -> None:
+    """Investigate a past issue on the code from just before its fix, then show the real fix."""
+    from pathlib import Path
+
+    from rich.markdown import Markdown
+    from rich.markup import escape
+    from rich.syntax import Syntax
+
+    from blastradius.agent.llm import ModelError
+    from blastradius.evals.agent import replay as run_replay
+    steps: list[str] = []
+
+    def ready(case) -> None:
+        console.rule(f"{repo} issue #{issue}")
+        console.print(f"[bold]{escape(case.title)}[/]")
+        console.print(f"[dim]Code as of {case.base[:8]}, just before the fix. The agent can't see the fix.[/]\n")
+
+    def tool(name: str, args: str) -> None:
+        steps.append(f"{name} {args}")
+        console.print(f"[dim]> {name} {escape(args[:140])}[/]")
+
+    console.print("[dim]Rebuilding the index from before the fix...[/]")
+    try:
+        case, r, diff = run_replay(get_settings(), repo, issue, ready, tool)
+    except (ModelError, ValueError) as e:
+        console.print(f"[red]{escape(str(e))}[/]")
+        raise typer.Exit(1) from None
+    console.print(Markdown(r.report))
+    if r.unverified:
+        console.print("[yellow]Citations that could not be verified:[/] " + escape("; ".join(r.unverified)))
+    console.rule(f"The real fix: PR #{case.pr}")
+    console.print(Syntax(diff, "diff", background_color="default"))
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(
+            f"# Replay: {repo} issue #{issue}\n\n**{case.title}**\n\n"
+            f"Unedited output of `blastradius replay {repo} {issue}`, run on commit `{case.base[:8]}`, just before "
+            f"the fix. The agent could not see the issue's fix or anything later.\n\n## Agent's steps\n\n```\n"
+            + "\n".join(steps) + "\n```\n\n## Agent's report\n\n" + r.report.replace("\n## ", "\n### ").replace("## ", "### ", 1)
+            + f"\n\n## The real fix (PR #{case.pr})\n\n```diff\n{diff}```\n", encoding="utf-8")
+
+
 @app.command("eval")
 def eval_cmd(
     limit: int = typer.Option(None, help="Only the first N cases (trial run)"),

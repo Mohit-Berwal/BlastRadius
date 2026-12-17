@@ -6,6 +6,28 @@ the same area, with `file:line` and PR citations.
 
 Targets for development and the eval benchmark: `pallets/flask`, `encode/httpx`.
 
+## Demo: a real Flask bug
+
+Flask 2.3.0 broke `from flask import Markup`
+([issue #5084](https://github.com/pallets/flask/issues/5084)). `replay` goes back to the
+code from just before the fix, lets the agent investigate, then shows the real fix:
+
+```powershell
+.venv\Scripts\blastradius replay pallets/flask 5084
+```
+
+In under a minute the agent pointed to `src/flask/__init__.py:79-88`: the block that
+returns `Markup` checks for the wrong name. The maintainers' fix changed exactly that line:
+
+```diff
+-    if name == "escape":
++    if name == "Markup":
+```
+
+The [full unedited transcript](docs/demo.md) has every step and the whole report. This is
+one good example; [Results](#results) has the numbers over many issues, including where
+BlastRadius does not beat a simple baseline.
+
 ## Status
 
 | Phase | What | State |
@@ -109,6 +131,10 @@ tables with intervals: [eval_results/RESULTS.md](eval_results/RESULTS.md). Repro
 `blastradius eval` (several hours on a laptop the first time, resumable, no API calls) and
 `blastradius eval-agent` (about 260 Cohere calls).
 
+To replay a single past issue and compare the report with the real fix, run
+`blastradius replay OWNER/REPO ISSUE` (roughly 13 Cohere calls). It works for indexed
+issues that were closed by a merged PR.
+
 ## The investigation agent
 
 ```powershell
@@ -210,3 +236,7 @@ See [Results](#results) for how well this predicts real changes.
 - `blastradius/evals/`: eval cases from history, pre-fix snapshots, metrics, report
 - `blastradius/mcp_server.py`: MCP server exposing search/impact/code/PR/issue tools
 - `blastradius/db/*.sql`: migrations
+
+## License
+
+[MIT](LICENSE)

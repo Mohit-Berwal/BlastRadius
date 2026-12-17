@@ -12,6 +12,7 @@ import json
 import os
 import random
 from collections.abc import Callable
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from blastradius.agent.investigate import Investigation, files_to_change, invest
 from blastradius.agent.llm import BadToolCall, ModelError, default_model
 from blastradius.config import Settings
 from blastradius.evals import metrics as m
-from blastradius.evals.cases import Case, build_cases, is_lib
+from blastradius.evals.cases import Case, _git, build_cases, is_lib
 from blastradius.evals.run import QUERY_CHARS, SCHEMA, _cached_embed, _connect, _localize, _snapshot
 
 SEED = 0
@@ -70,6 +71,42 @@ def copy_past_history(conn: psycopg.Connection, case: Case, repo_id: int) -> Non
     conn.commit()
 
 
+@contextmanager
+def _tools_on_snapshot(settings: Settings):
+    """Point the agent's tools at the eval schema and its worktrees."""
+    os.environ["BLASTRADIUS_SCHEMA"] = SCHEMA
+    os.environ["BLASTRADIUS_REPOS_DIR"] = str(settings.data_dir / "eval")
+    try:
+        yield
+    finally:
+        del os.environ["BLASTRADIUS_SCHEMA"], os.environ["BLASTRADIUS_REPOS_DIR"]
+
+
+def question(case: Case) -> str:
+    return f"{case.title}\n\n{case.body[:QUERY_CHARS]}"
+
+
+def replay(settings: Settings, repo: str, issue: int, on_ready: Callable[[Case], None],
+           on_tool: Callable[[str, str], None]) -> tuple[Case, Investigation, str]:
+    """Investigate one past issue on the code from just before its fix.
+    Returns the case, the investigation, and the real fix as a diff of library files."""
+    with db.connect() as conn:
+        cases, _ = build_cases(conn, settings.repos_dir, only=(repo, issue))
+    if not cases:
+        raise ValueError(f"{repo} issue #{issue} can't be replayed: it needs an indexed issue closed by an "
+                         "indexed PR that changed existing library files")
+    case = cases[0]
+    with _connect() as conn, _connect() as cache_conn:
+        cache_conn.autocommit = True
+        copy_past_history(conn, case, _snapshot(conn, settings, case, _cached_embed(cache_conn)))
+    on_ready(case)
+    with _tools_on_snapshot(settings):
+        result = investigate(question(case), repo, MAX_STEPS, on_tool=on_tool)
+    clone = settings.repos_dir / repo.replace("/", "__")
+    diff = _git(clone, "diff", "--no-renames", "--no-ext-diff", case.base, case.fix, "--", *case.lib_files) or ""
+    return case, result, diff
+
+
 def run(settings: Settings, n: int, max_calls: int, log: Callable[[str], None]) -> dict:
     with db.connect() as conn:
         cases, _ = build_cases(conn, settings.repos_dir)
@@ -96,17 +133,14 @@ def run(settings: Settings, n: int, max_calls: int, log: Callable[[str], None]) 
             ranked = _localize(conn, case)["hybrid + rerank"]
             conn.commit()
             model = default_model()
-            os.environ["BLASTRADIUS_SCHEMA"] = SCHEMA
-            os.environ["BLASTRADIUS_REPOS_DIR"] = str(settings.data_dir / "eval")
             try:
-                r = investigate(f"{case.title}\n\n{case.body[:QUERY_CHARS]}", case.repo, MAX_STEPS, model)
+                with _tools_on_snapshot(settings):
+                    r = investigate(question(case), case.repo, MAX_STEPS, model)
             except BadToolCall as e:  # the agent failed on this case: that is a miss, not a skip
                 r = Investigation(f"(no report: {e})", model.calls)
             except ModelError as e:
                 stopped = str(e)
                 break
-            finally:
-                del os.environ["BLASTRADIUS_SCHEMA"], os.environ["BLASTRADIUS_REPOS_DIR"]
             calls += r.model_calls
             result = {"repo": case.repo, "pr": case.pr, "issue": case.issue, "title": case.title,
                       "base": case.base, "lib_files": case.lib_files,
