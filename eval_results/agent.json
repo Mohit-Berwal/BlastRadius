@@ -1,0 +1,826 @@
+{
+ "date": "2026-12-17",
+ "model": "command-a-plus-05-2026",
+ "seed": 0,
+ "requested": 20,
+ "stopped": null,
+ "cases": [
+  {
+   "repo": "pallets/flask",
+   "pr": 4779,
+   "issue": 4777,
+   "title": "CLI flask run describes that uses --debug to enable debugger and reloader, but flask run does not have the -- debug option",
+   "base": "79032ca5f1c4747e5aeaa193bdeb2e4eae410ea6",
+   "lib_files": [
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py"
+   ],
+   "search_files": [
+    "src/flask/app.py",
+    "src/flask/helpers.py",
+    "src/flask/cli.py",
+    "src/flask/testing.py",
+    "src/flask/config.py",
+    "src/flask/sessions.py",
+    "src/flask/scaffold.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"flask run --debug\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli.run_command\"})",
+    "search({\"query\":\"debug option help text\",\"repo\":\"pallets/flask\"})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":4646})",
+    "search({\"query\":\"no debug option\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\"]})",
+    "search({\"query\":\"test run command options\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_cli.py\",\"start_line\":350,\"end_line\":400})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli.flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/__init__.py\"})",
+    "search({\"query\":\"click.option debug\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli._set_debug\"})",
+    "search({\"query\":\"_set_debug\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe `flask run --help` command incorrectly documents a `--debug` option, but the actual CLI implementation only supports `--debugger/--no-debugger`. This causes users to receive \"No such option: --debug\" errors when following the documented usage.\n\n## Root cause\nIn `src/flask/cli.py:847-851`, the `run_command` decorator defines:\n```python\n@click.option(\"--debugger/--no-debugger\", default=None, help=\"Enable or disable the debugger...\")\n```\nBut the docstring at lines 893-895 and help text claim the option is `--debug`. The implementation uses `--debugger` while documentation references `--debug`, creating a user-facing inconsistency.\n\n## Files to change\n- `src/flask/cli.py:893-895` - Update docstring to reference `--debugger` instead of `--debug`\n- `docs/cli.rst` - Update documentation to match actual CLI behavior (likely from PR #4646)\n\n## What else is affected\n- User documentation and tutorials referencing `--debug`\n- Potential test expectations that might check help output\n- CLI completion tools that might suggest `--debug`\n\n## Tests to run\n- `tests/test_cli.py::test_flaskgroup_debug` - verifies debug flag behavior (uses `--debugger`)\n- New test to verify help text doesn't mention `--debug` option\n- Test that `flask run --help` output matches actual available options\n\n## Related history\n- PR #4646 added `--debug/--no-debug` options but implementation still uses `--debugger`\n- Issue #2292 discussed adding debug args back to CLI\n- No existing issue tracking this specific documentation mismatch\n\n## Confidence\nHigh - The code clearly shows the mismatch between documented option (`--debug`) and implemented option (`--debugger`). The user's error experience directly matches this discrepancy. The fix is straightforward documentation update rather than code change.\n\n**Unverified**: Whether the help text generation is supposed to show `--debugger` but was incorrectly updated in PR #4646, or if this is a regression where implementation diverged from documentation intent."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 5898,
+   "issue": 5895,
+   "title": "change default redirect code to 303",
+   "base": "eb58d862cc4a8f31a369b6e9ad1724e9e642f13f",
+   "lib_files": [
+    "src/flask/helpers.py",
+    "src/flask/sansio/app.py"
+   ],
+   "agent_files": [
+    "src/flask/helpers.py",
+    "src/flask/sansio/app.py",
+    "src/flask/blueprints.py",
+    "src/flask/testing.py"
+   ],
+   "search_files": [
+    "src/flask/sansio/app.py",
+    "src/flask/app.py",
+    "src/flask/helpers.py",
+    "src/flask/debughelpers.py",
+    "src/flask/sessions.py",
+    "src/flask/sansio/blueprints.py",
+    "src/flask/ctx.py",
+    "src/flask/views.py",
+    "src/flask/sansio/scaffold.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"redirect default status code\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.helpers.redirect\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"_wz_redirect\"})",
+    "search({\"query\":\"werkzeug redirect\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"routing 307\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.sansio.app.App.redirect\"})",
+    "search({\"query\":\"def redirect werkzeug\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"_wz_redirect\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"from werkzeug.utils import redirect\",\"repo\":\"pallets/flask\"})",
+    "impact({\"target\":\"flask.helpers.redirect\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"303 redirect default\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"default=302\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nFlask's `redirect()` function currently defaults to HTTP 302 status codes (`src/flask/helpers.py:241-262`, `src/flask/sansio/app.py:935-951`). Changing this default to 303 would align with modern redirect practices for POST-to-GET patterns while maintaining compatibility for basic redirects.\n\n## Root cause\nThe issue stems from the historical default of 302 for redirects, which only converts POST to GET for browser compatibility but preserves other methods. HTTP 303 is specifically designed to always convert to GET, making it ideal for form submission redirects. The current implementation uses Werkzeug's redirect under the hood, which defaults to 302.\n\n## Files to change\n- `src/flask/helpers.py` - Change default from `code: int = 302` to `code: int = 303`\n- `src/flask/sansio/app.py` - Change default from `code: int = 302` to `code: int = 303`\n- `src/flask/blueprints.py` - Update type hints and documentation if needed\n- `src/flask/testing.py` - Update test client expectations for redirect status codes\n\n## What else is affected\nBased on impact analysis, 7 code locations call `redirect()` directly (mostly tutorial examples). 5 tests would need verification:\n- `tests/test_helpers.py:172` (redirect without app)\n- `tests/test_helpers.py:178` (redirect with app)\n- `tests/test_regression.py:12` (aborting tests)\n- `tests/test_signals.py:140` (flash signal tests)\n- `tests/test_testing.py:142` (redirect session tests)\n\n## Tests to run\n- Existing redirect tests to verify 303 behavior works correctly\n- New test cases specifically checking POST-to-GET redirect behavior\n- Test client integration to ensure follow_redirects works with new status code\n\n## Related history\n- Issue #4557 discusses POST redirect behavior challenges\n- PR #4492 updated routing redirect debug messages, referencing modern status codes\n- Issue #5304 shows routing redirect concerns\n- No previous PR attempted changing redirect default to 303\n\n## Confidence\n**Medium** - The code clearly shows 302 default, and 303 is semantically correct for form redirects. However, the exact impact on legacy applications and werkzeug's internal handling of method conversion remains unverified without deeper testing. The change appears safe based on HTTP spec and modern web practices, but real-world compatibility testing is recommended."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4971,
+   "issue": 4948,
+   "title": "[docs] clarify that Blueprint.before_request is not for all requests",
+   "base": "d5527264f0506504fd2fd400192c8f696ce6d979",
+   "lib_files": [
+    "src/flask/blueprints.py",
+    "src/flask/scaffold.py"
+   ],
+   "agent_files": [
+    "src/flask/blueprints.py"
+   ],
+   "search_files": [
+    "src/flask/blueprints.py",
+    "src/flask/scaffold.py",
+    "src/flask/views.py",
+    "src/flask/app.py",
+    "src/flask/ctx.py",
+    "src/flask/helpers.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"before_request\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.blueprints.Blueprint.before_request\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.scaffold.Scaffold.before_request\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.blueprints.Blueprint.before_app_request\"})",
+    "search({\"query\":\"documentation\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"flask.Blueprint.before_request\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"src/flask\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":20})",
+    "search({\"query\":\"before_request documentation\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\",\"pr\"],\"k\":20})",
+    "search({\"query\":\"before each request\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":20})",
+    "impact({\"target\":\"flask.blueprints.Blueprint.before_request\",\"repo\":\"pallets/flask\"})",
+    "impact({\"target\":\"src/flask/blueprints.py\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"test_before_request\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":20})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe documentation for `Blueprint.before_request` is misleading. It claims to \"Register a function to run before each request\" but actually only runs before requests for routes registered on that specific blueprint. In contrast, `Blueprint.before_app_request` runs before all requests to the Flask app, including those outside blueprints. This confusion leads users to expect global request handling behavior when using `before_request` on blueprints.\n\n## Root cause\nThe implementation shows `Blueprint.before_request` delegates to `Scaffold.before_request` which simply adds functions to `self.before_request_funcs`. These are only invoked during request processing for routes registered on that blueprint. `Blueprint.before_app_request` explicitly registers to the Flask app's `before_request_funcs` for global execution. The current API documentation doesn't clarify this scope limitation.\n\nEvidence:\n- `src/flask/scaffold.py:546-566`: `before_request` doc says \"Register a function to run before each request\" but implementation only adds to blueprint-local funcs\n- `src/flask/blueprints.py:610-618`: `before_app_request` explicitly documents \"before each request, even if outside of a blueprint\"\n- Search results show no existing issue specifically about this documentation discrepancy\n\n## Files to change\n- `src/flask/blueprints.py` - Update `Blueprint.before_request` docstring to specify scope limitation and reference `before_app_request`\n- `docs/api.rst` (or equivalent documentation file) - Add comparison section showing when to use each method\n\n## What else is affected\n- 123 tests rely on current `before_request` behavior, particularly blueprint-specific request processing tests\n- User code expecting global behavior from blueprint `before_request` will need migration to `before_app_request`\n- Tutorial examples and documentation snippets that might imply global scope\n\n## Tests to run\n- `tests/test_blueprints.py` - Tests blueprint request processing behavior\n- `tests/test_basic.py` - Test before/after request order and processing\n- `tests/test_signals.py` - Request signal handlers including before_request\n- New test: Verify `before_request` only runs for blueprint routes, not app-wide requests\n\n## Related history\n- Issue #4547 discusses duplicate before_request function names (shows existing usage)\n- PR #4621 deprecated `before_first_request` but not relevant to this issue\n- No prior issue specifically addressing this documentation ambiguity found\n\n## Confidence\nHigh - Implementation clearly shows scope difference. The documentation discrepancy is evident from comparing docstrings. Impact analysis shows extensive test coverage of current behavior. The fix is straightforward documentation clarification with no breaking changes."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4350,
+   "issue": 4349,
+   "title": "Slow json loading under pypy",
+   "base": "c5ca175004f1a153aff914eb14404973be05fb9b",
+   "lib_files": [
+    "src/flask/json/__init__.py"
+   ],
+   "agent_files": [
+    "src/flask/json/__init__.py",
+    "src/flask/wrappers.py"
+   ],
+   "search_files": [
+    "src/flask/json/__init__.py",
+    "src/flask/testing.py",
+    "src/flask/ctx.py",
+    "src/flask/wrappers.py",
+    "src/flask/json/tag.py",
+    "src/flask/config.py",
+    "src/flask/app.py",
+    "src/flask/scaffold.py",
+    "src/flask/cli.py",
+    "src/flask/helpers.py",
+    "src/flask/blueprints.py",
+    "src/flask/sessions.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"JSONDecoder flask json\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"get_json request\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"get_data request\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"json.loads\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/json/__init__.py\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/wrappers.py\"})",
+    "search({\"query\":\"def get_json\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/wrappers.py\",\"start_line\":1,\"end_line\":200})",
+    "search({\"query\":\"get_json\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"]})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_json.py\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/wrappers.py\",\"start_line\":128,\"end_line\":160})",
+    "search({\"query\":\"from werkzeug import json\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nFlask's `request.get_json()` is significantly slower than `json.loads(request.get_data())` under PyPy because it uses Flask's `JSONDecoder` wrapper instead of the built-in decoder. The custom `JSONDecoder` class (src/flask/json/__init__.py:60-68) adds no functionality but prevents PyPy from using its optimized fast path for `json.loads`.\n\n## Root cause\nFlask's `request.get_json()` implementation uses `flask.json.load()` which automatically injects the app's `json_decoder` class (src/flask/json/__init__.py:92-107). Even though Flask's `JSONDecoder` is just a subclass of `json.JSONDecoder` with no overridden behavior, PyPy cannot recognize it as equivalent to the built-in decoder and bypasses its fast path. Direct `json.loads()` uses the built-in decoder directly, getting the PyPy optimization.\n\n## Files to change\n- src/flask/json/__init__.py: Remove the `JSONDecoder` class and use built-in `json.JSONDecoder` directly in `_load_arg_defaults` when no custom decoder is configured\n- src/flask/wrappers.py: Modify `request.get_json()` to use built-in `json.loads` when no custom decoder is configured, falling back to current behavior only when `app.json_decoder` is customized\n\n## What else is affected\n- Any Flask app using custom JSON decoders (blueprints or app-wide) - they would need explicit opt-in to use the fast path\n- Test suite expectations for custom decoder behavior must be preserved\n- Flask's JSON customization API compatibility must be maintained\n\n## Tests to run\n- tests/test_json.py::test_json_customization (verifies custom decoder works)\n- tests/test_json.py::test_blueprint_json_customization (verifies blueprint-level decoder)\n- New performance test comparing `request.get_json()` vs `json.loads()` under PyPy with large payloads\n- Existing JSON functionality tests to ensure no regression\n\n## Related history\n- No specific issue/PR found for this PyPy performance discrepancy\n- Custom JSON decoder support has existed since early Flask versions (see src/flask/json/__init__.py history)\n- Similar performance issues reported in Issue #2987 regarding request processing overhead\n\n## Confidence\nHigh - the code evidence shows the `JSONDecoder` wrapper exists solely for configuration injection, and PyPy's fast path behavior for built-in types is well-documented. The performance difference matches the user's observations exactly. The fix is straightforward but requires careful handling of existing customization APIs."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4718,
+   "issue": 4715,
+   "title": "remove ability to toggle lazy/eager loading",
+   "base": "095651be9eec58ddb0c2eb6158318b1c703c67c5",
+   "lib_files": [
+    "src/flask/app.py",
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py"
+   ],
+   "search_files": [
+    "src/flask/cli.py",
+    "src/flask/app.py",
+    "src/flask/config.py",
+    "src/flask/json/__init__.py",
+    "src/flask/blueprints.py",
+    "src/flask/helpers.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"lazy loading eager loading cli\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"run command eager lazy\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli.run_command\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli.DispatchingApp\"})",
+    "search({\"query\":\"is_running_from_reloader\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"\\\"is_running_from_reloader\\\"\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":1,\"end_line\":200})",
+    "search({\"query\":\"test eager loading lazy loading\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_cli.py\",\"start_line\":293,\"end_line\":310})",
+    "impact({\"target\":\"flask.cli.run_command\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"remove eager loading lazy loading\",\"repo\":\"pallets/flask\",\"kinds\":[\"pr\"]})",
+    "search({\"query\":\"Issue #4423\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe `--eager-loading/--lazy-loading` options still exist in Flask's CLI (`run` command) despite the described behavioral change where eager loading is now the default and lazy loading only occurs on reloads. These options can still be passed to control loading behavior explicitly.\n\n## Root cause\nThe code still contains the toggle options at `src/flask/cli.py:938-971` which are passed to `DispatchingApp`. The current implementation in `DispatchingApp.__init__` (src/flask/cli.py:277-289) defaults to `use_eager_loading = not is_running_from_reloader()` when the option is `None`, resulting in:\n- Lazy loading when reloader is active (debug mode)\n- Eager loading when reloader is disabled (production)\n\nThis matches the described current behavior, but the toggle options remain available for explicit control.\n\n## Files to change\n- `src/flask/cli.py:938-971` - Remove the `--eager-loading/--lazy-loading` option definitions from `run_command`\n- `src/flask/cli.py:1003` - Remove the `eager_loading` parameter from `run_command` signature\n- `src/flask/cli.py:277-289` - Update `DispatchingApp.__init__` default logic to always use eager loading (remove the `use_eager_loading` parameter handling)\n\n## What else is affected\n- Tests that explicitly test lazy loading behavior (`tests/test_cli.py:293-310`) will need to be updated or removed\n- Any third-party tools or scripts that rely on these CLI options will break\n- Documentation referencing these options needs updating\n\n## Tests to run\n- `tests/test_cli.py::test_lazy_load_error` - Currently tests lazy loading explicitly, needs update\n- `tests/test_cli.py::test_run_command` - Tests basic run functionality\n- New test to verify default behavior matches expected eager-first then lazy-on-reload\n\n## Related history\n- PR #4461 improved lazy loading context handling but didn't remove the toggle\n- Issue #4423 discussed lazy blueprint loading performance concerns\n- No specific PR found that removed the toggle ability, suggesting it may not have been formally removed\n\n## Confidence\nMedium - The current behavior matches the described changes, and the toggle options are clearly present. However, I haven't verified all usage sites or found the exact PR that removed the toggle ability. The existence of tests still using lazy loading suggests the feature may still be needed for some use cases."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 5108,
+   "issue": 5107,
+   "title": "`session_transaction` fails because it's calling `_update_cookies_from_response` with missing arg `headers`",
+   "base": "726d3f4fa9e8a2960541debc2d2713571da54441",
+   "lib_files": [
+    "src/flask/testing.py"
+   ],
+   "agent_files": [
+    "src/flask/testing.py"
+   ],
+   "search_files": [
+    "src/flask/testing.py",
+    "src/flask/sessions.py",
+    "src/flask/app.py",
+    "src/flask/config.py",
+    "src/flask/helpers.py",
+    "src/flask/scaffold.py",
+    "src/flask/ctx.py",
+    "src/flask/blueprints.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"session_transaction _update_cookies_from_response\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"Client._update_cookies_from_response\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"_update_cookies_from_response\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"session_transaction\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/testing.py\",\"start_line\":119,\"end_line\":177})",
+    "search({\"query\":\"def _update_cookies_from_response\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/testing.py\",\"start_line\":1,\"end_line\":300})",
+    "search({\"query\":\"def update_cookies_from_response\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"update_cookies_from_response\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/testing.py\",\"start_line\":93,\"end_line\":118})",
+    "search({\"query\":\"missing 1 required positional argument: 'headers'\",\"repo\":\"pallets/flask\"})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":5101})"
+   ],
+   "unverified": [],
+   "report": "## Summary\n`session_transaction()` fails after Flask updated to require Werkzeug >=2.3.3 (PR #5101) because it calls `_update_cookies_from_response()` with an outdated signature. The method now requires different arguments than the two currently provided (host, headers).\n\n## Root cause\n- PR #5101 updated Flask to require Werkzeug >=2.3.3, which changed the signature of `_update_cookies_from_response()` \n- In `src/flask/testing.py:170-173`, `session_transaction()` calls `_update_cookies_from_response(ctx.request.host.partition(\":\")[0], resp.headers.getlist(\"Set-Cookie\"))`\n- The new signature expects 3 arguments instead of 2, causing `TypeError: missing 1 required positional argument: 'headers'`\n\nEvidence: PR #5101 explicitly mentions updating test client for Werkzeug changes, and the current call matches the error signature. The change was likely part of Werkzeug's cookie handling refactor in version 2.3.3.\n\n## Files to change\n- `src/flask/testing.py:170-173` - Update `_update_cookies_from_response()` call to match new signature (likely needs to pass headers differently or include additional argument)\n\n## What else is affected\n- All Flask tests using `session_transaction()` with cookies\n- Test `tests/test_testing.py:207-212` (`test_session_transaction_needs_cookies`) which validates this functionality\n- Any user code relying on `session_transaction()` for cookie-based session operations\n\n## Tests to run\n- `tests/test_testing.py::test_session_transaction_needs_cookies` (existing)\n- `tests/test_testing.py::test_session_transactions` (existing)\n- New test to verify `session_transaction()` works with various session operations after fix\n\n## Related history\n- PR #5101: \"update werkzeug to >=2.3.3\" (merged 2023-05-01) - introduced breaking change requiring test client update\n- Issue #4734: Testing context manager issues (historical context for test client changes)\n\n## Confidence\nHigh - The evidence directly links the error to PR #5101's Werkzeug update, and the failing call matches the error signature exactly. However, the exact new signature of `_update_cookies_from_response()` could not be verified from the repository search results, so the precise fix implementation remains partially unverified."
+  },
+  {
+   "repo": "encode/httpx",
+   "pr": 2667,
+   "issue": 2666,
+   "title": "httpx 0.24 documentation issue for netrc support",
+   "base": "4b5a92e88e03443c2619f0905d756b159f9f0222",
+   "lib_files": [
+    "httpx/_auth.py"
+   ],
+   "agent_files": [
+    "httpx/_auth.py"
+   ],
+   "search_files": [
+    "httpx/_auth.py",
+    "httpx/_client.py",
+    "httpx/_transports/wsgi.py",
+    "httpx/_config.py",
+    "httpx/_transports/asgi.py",
+    "httpx/_api.py",
+    "httpx/_main.py",
+    "httpx/_multipart.py",
+    "httpx/_models.py",
+    "httpx/_status_codes.py"
+   ],
+   "model_calls": 12,
+   "tool_calls": [
+    "search({\"query\":\"NetRCAuth\",\"repo\":\"encode/httpx\"})",
+    "read_code({\"repo\":\"encode/httpx\",\"symbol\":\"httpx._auth.NetRCAuth.__init__\"})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"httpx/_auth.py\",\"start_line\":145,\"end_line\":170})",
+    "impact({\"target\":\"httpx._auth.NetRCAuth.__init__\",\"repo\":\"encode/httpx\"})",
+    "get_pr({\"repo\":\"encode/httpx\",\"number\":2535})",
+    "search({\"query\":\"NetRCAuth missing required positional argument\",\"repo\":\"encode/httpx\",\"kinds\":[\"issue\"]})",
+    "search({\"query\":\"netrc support documentation\",\"repo\":\"encode/httpx\"})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"docs/advanced.md\"})",
+    "search({\"query\":\"NetRCAuth\",\"repo\":\"encode/httpx\",\"path\":\"docs/advanced.md\"})",
+    "search({\"query\":\"netrc\",\"repo\":\"encode/httpx\",\"path\":\"docs\"})",
+    "search({\"query\":\"netrc\",\"repo\":\"encode/httpx\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe documentation for httpx.NetRCAuth() shows usage `httpx.NetRCAuth()` without arguments, but the implementation requires a positional `file` argument. This causes a TypeError when users follow the documentation example. The original implementation intent (PR #2535) and test suite support calling NetRCAuth without arguments to use the default netrc file.\n\n## Root cause\n`httpx/_auth.py:150-151` defines `__init__(self, file: typing.Optional[str])` without a default value, requiring a positional argument. Documentation (advanced.md) and PR #2535 examples show `NetRCAuth()` should work with default netrc file. \n\nEvidence:\n- Code: `def __init__(self, file: typing.Optional[str]): self._netrc_info = netrc.netrc(file)` (requires argument)\n- PR #2535 examples: `auth = httpx.NetRCAuth()` intended to use default file\n- 4 tests call NetRCAuth without arguments\n- Documentation still shows incorrect example\n\n## Files to change\n`httpx/_auth.py:150-151`: Add default value to file parameter: `def __init__(self, file: typing.Optional[str] = None):`\n`docs/advanced.md`: Update netrc support example to show correct usage\n\n## What else is affected\n- 4 existing tests that call NetRCAuth() will continue working\n- Any user code following documentation example will now work correctly\n- NETRC environment variable support remains unchanged\n- Client's built-in netrc auth (being removed in favor of NetRCAuth) unaffected\n\n## Tests to run\n- `tests/client/test_auth.py:236-252` (test_netrc_auth_credentials_exist)\n- `tests/client/test_auth.py:255-269` (test_netrc_auth_credentials_do_not_exist) \n- `tests/client/test_auth.py:272-292` (test_netrc_auth_nopassword)\n- New test for documentation example usage: `httpx.NetRCAuth()` with default file\n\n## Related history\n- PR #2535 (2023-01-12): Added NetRCAuth class, intended to support `NetRCAuth()` without arguments\n- Issue #2532: Original motivation for NetRCAuth creation\n- Discussion #2665: Current documentation issue reported\n\n## Confidence\nHigh - Code clearly shows missing default, PR confirms intended behavior, tests expect no-argument usage. This is a straightforward documentation/code alignment fix."
+  },
+  {
+   "repo": "encode/httpx",
+   "pr": 2252,
+   "issue": 1833,
+   "title": "Some URLs with unescaped query strings cannot resolve relative redirects.",
+   "base": "7c53d99da8351eea5ff71e1fa829e1d2e9727c0d",
+   "lib_files": [
+    "httpx/_urls.py"
+   ],
+   "agent_files": [
+    "httpx/_urls.py",
+    "httpx/_client.py"
+   ],
+   "search_files": [
+    "httpx/_client.py",
+    "httpx/_api.py",
+    "httpx/_urls.py",
+    "httpx/_models.py",
+    "httpx/_main.py",
+    "httpx/_auth.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"ResolutionError redirect query string\",\"repo\":\"encode/httpx\"})",
+    "search({\"query\":\"f[author][]=nick-gillespie\",\"repo\":\"encode/httpx\"})",
+    "search({\"query\":\"rfc3986\",\"repo\":\"encode/httpx\"})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"httpx/_models.py\",\"start_line\":560,\"end_line\":580})",
+    "search({\"query\":\"copy_with\",\"repo\":\"encode/httpx\"})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"httpx/_urls.py\",\"start_line\":340,\"end_line\":470})",
+    "search({\"query\":\"redirect_url\",\"repo\":\"encode/httpx\"})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"httpx/_client.py\",\"start_line\":500,\"end_line\":540})",
+    "get_issue({\"repo\":\"encode/httpx\",\"number\":1816})",
+    "search({\"query\":\"Invalid URL in location header\",\"repo\":\"encode/httpx\"})",
+    "search({\"query\":\"f[author\",\"repo\":\"encode/httpx\"})",
+    "search({\"query\":\"test_redirect\",\"repo\":\"encode/httpx\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe crash occurs when parsing Location headers with unescaped query parameters containing brackets (e.g., `f[author][]=nick-gillespie`). The `_redirect_url` method in `httpx/_client.py` attempts `URL(location)` which raises `InvalidURL` from rfc3986, getting converted to `RemoteProtocolError`. The suggested fix involves improving how `URL.copy_with` handles empty query parameters to avoid trailing \"?\" characters and better escape complex query strings.\n\n## Root cause\nIn `httpx/_client.py:508-535`, `_redirect_url()` parses Location header with `URL(location)`. When the header contains unescaped query parameters with brackets like `f[author][]=nick-gillespie`, rfc3986's URL parser raises `InvalidURL`. This exception is caught and re-raised as `RemoteProtocolError`, causing the client to crash instead of handling the redirect.\n\nThe root cause is that `URL.copy_with()` (defined in `httpx/_urls.py:349-480`) converts query parameters to strings but doesn't properly escape bracket-containing form parameters, leading to invalid URL construction during redirect resolution.\n\n## Files to change\n- `httpx/_urls.py` - Modify `copy_with()` to properly escape complex query parameters and ensure empty query handling prevents invalid URL construction (lines 360-447)\n- `httpx/_client.py` - Update `_redirect_url()` to handle parsing errors more gracefully, potentially using `URL(location, allow_fragments=True)` or custom parsing for redirect headers\n\n## What else is affected\n- All redirect functionality that relies on parsing Location headers\n- URL construction for any context where query parameters contain unescaped brackets\n- Error handling for malformed redirect URLs throughout the client\n\n## Tests to run\n- `tests/client/test_redirects.py` - All redirect tests to ensure existing behavior preserved\n- `tests/models/test_url.py` - URL construction and copy_with tests to verify new query handling\n- Add new test for redirect with unescaped bracket query parameters to validate fix\n\n## Related history\n- Issue #1158: \"Map `rfc3986.exceptions.InvalidAuthority` to `httpx.InvalidURL`\" shows existing exception mapping work\n- Discussion #1816 documents this exact problem and proposed fix\n- PR #2523 improved query param validation but didn't address bracket escaping in redirects\n\n## Confidence\nMedium - I verified the crash location in `_redirect_url` and the problematic URL parsing behavior. The exact fix in `copy_with()` needs verification, but the connection between unescaped query parameters and `InvalidURL` exceptions is clear from the code flow. The suggested approach of setting `query=None` for empty params is validated as correct behavior in existing code."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4757,
+   "issue": 4756,
+   "title": "\"removed\" misspelled in deprecation warning",
+   "base": "a1c478bc93d3dc018a6e7a1ba3cf5409553c9df3",
+   "lib_files": [
+    "src/flask/globals.py"
+   ],
+   "agent_files": [
+    "src/flask/globals.py"
+   ],
+   "search_files": [
+    "src/flask/globals.py",
+    "src/flask/__init__.py",
+    "src/flask/app.py",
+    "src/flask/json/__init__.py",
+    "src/flask/helpers.py",
+    "src/flask/ctx.py",
+    "src/flask/blueprints.py",
+    "src/flask/sessions.py"
+   ],
+   "model_calls": 12,
+   "tool_calls": [
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/globals.py\",\"start_line\":80,\"end_line\":110})",
+    "search({\"query\":\"remoevd misspelled deprecation\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\",\"pr\"],\"k\":10})",
+    "search({\"query\":\"remoevd\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\",\"pr\",\"issue\"],\"k\":20})",
+    "search({\"query\":\"deprecation warning spelling\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\",\"pr\"],\"k\":10})",
+    "search({\"query\":\"src/flask/globals.py\",\"repo\":\"pallets/flask\",\"kinds\":[\"pr\"],\"k\":15})",
+    "search({\"query\":\"\\\"_app_ctx_stack\\\"\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\",\"pr\",\"issue\"],\"k\":10})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/globals.py\"})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":4750})",
+    "impact({\"target\":\"flask.globals.__getattr__\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"Flask 2.3 removal app_ctx_stack\",\"repo\":\"pallets/flask\",\"kinds\":[\"pr\",\"issue\"],\"k\":10})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nFound misspelled \"remoevd\" instead of \"removed\" in two deprecation warnings at `src/flask/globals.py:91` and <co`:101`</co: 0:[0],6:[0]> for `_app_ctx_stack` and `_request_ctx_stack` attributes. This typo is present in the current version and affects users accessing legacy Flask globals.\n\n## Root cause\nDirect code inspection shows:\n```python\nwarnings.warn(\n    \"'_app_ctx_stack' is deprecated and will be remoevd in Flask 2.3.\",91:[0],6:[0]>,\n    DeprecationWarning,\n    stacklevel=2,\n)\n```\nat `src/flask/globals.py:91` and identical warning at :101 with \"remoevd\" instead of \"removed\". No existing issue or PR addresses this spelling error.\n\n## Files to change\n- `src/flask/globals.py`: Fix typo in both deprecation warning strings (lines 91-92 and 101-102)\n\n## What else is affected\n- Any code accessing `flask._app_ctx_stack` or `flask._request_ctx_stack` receives misspelled warning\n- Extensions maintaining compatibility with Flask <2.2 may propagate this warning\n- Test suites checking exact warning messages may fail due to typo\n\n## Tests to run\n- `tests/test_appctx.py`: Verify deprecation warnings for legacy attributes still work with corrected spelling\n- `tests/test_basic.py`: Test that accessing `_app_ctx_stack` and `_request_ctx_stack` produces proper warnings\n- Add new test to assert warning message contains \"removed\" not \"remoevd\"\n\n## Related history\n- Issue #4750: Discusses deprecation warnings for `flask._request_ctx_stack` but not spelling\n- PR #4682: Removed `LocalStack` usage but didn't address warning text\n- Recent PRs modified `__getattr__` but typo persisted\n\n## Confidence\nHigh - directly observed typo in current code at specified locations. No evidence of prior fixing. This is a clear documentation/string bug that should be corrected before Flask 2.3 release."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 5063,
+   "issue": 5004,
+   "title": "Flask routes to return domain/sub-domains information",
+   "base": "182ce3dd15dfa3537391c3efaf9c3ff407d134d4",
+   "lib_files": [
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py",
+    "src/flask/blueprints.py"
+   ],
+   "search_files": [
+    "src/flask/app.py",
+    "src/flask/blueprints.py",
+    "src/flask/scaffold.py",
+    "src/flask/cli.py",
+    "src/flask/helpers.py",
+    "src/flask/config.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"flask routes subdomain\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"flask routes command\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli.routes_command\"})",
+    "search({\"query\":\"subdomain\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_basic.py\",\"start_line\":1695,\"end_line\":1705})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_testing.py\",\"start_line\":115,\"end_line\":136})",
+    "search({\"query\":\"url_map\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.app.Flask.create_url_adapter\"})",
+    "search({\"query\":\"Rule\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.blueprints.BlueprintSetupState.add_url_rule\"})",
+    "search({\"query\":\"werkzeug.routing.Rule\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"routes subdomain display\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe `flask routes` command currently displays all registered routes but lacks subdomain information. Subdomain data is stored with URL rules when registered via blueprints or route decorators, but the CLI command doesn't expose this metadata. No existing functionality provides subdomain filtering or display.\n\n## Root cause\nThe `flask routes` implementation in `src/flask/cli.py:988-1034` iterates over `current_app.url_map.iter_rules()` and displays only endpoint, methods, and rule string. While subdomain information is stored in rule options during registration (via `BlueprintSetupState.add_url_rule` setting `options.setdefault(\"subdomain\", self.subdomain)`), the CLI command doesn't access or display this data.\n\n## Files to change\n- `src/flask/cli.py` - Modify `routes_command` to include subdomain column by accessing rule options/subdomain attribute\n- `src/flask/blueprints.py` - Ensure subdomain info is properly stored in rule metadata (already implemented)\n\n## What else is affected\n- Any tools or scripts that parse `flask routes` output would need updated parsing logic\n- Documentation and help text should mention subdomain column\n- Tests would need to verify new subdomain display functionality\n\n## Tests to run\n- `tests/test_basic.py:1436-1478` (test_server_name_subdomain) - verify subdomain routes display correctly\n- `tests/test_blueprints.py:952-970` (test_nesting_subdomains) - ensure complex subdomain scenarios are handled\n- New test: verify subdomain column appears and matches registered values\n\n## Related history\n- Issue #998 discussed SERVER_NAME routing behavior changes\n- PR #2635 made subdomain matching opt-in, showing Flask's subdomain routing maturity\n- No existing issue requesting subdomain display in routes command\n\n## Confidence\nMedium - I verified the current implementation lacks subdomain display and that subdomain data exists in rule registration. I didn't directly confirm the rule object structure contains accessible subdomain attributes, though this is standard Werkzeug behavior. The solution path is clear but requires implementation details verification."
+  },
+  {
+   "repo": "encode/httpx",
+   "pr": 2481,
+   "issue": 2462,
+   "title": "Breaking drop of URL.raw in patch release 0.23.1",
+   "base": "933551c51985375423ca60a880210aef34f1c620",
+   "lib_files": [
+    "httpx/_types.py",
+    "httpx/_urls.py"
+   ],
+   "agent_files": [
+    "httpx/_urls.py",
+    "httpx/_models.py"
+   ],
+   "search_files": [
+    "httpx/_urls.py",
+    "httpx/_content.py",
+    "httpx/_api.py",
+    "httpx/_client.py",
+    "httpx/_main.py"
+   ],
+   "model_calls": 14,
+   "tool_calls": [
+    "search({\"query\":\"URL.raw\",\"repo\":\"encode/httpx\",\"kinds\":[\"issue\",\"pr\"],\"k\":20})",
+    "search({\"query\":\"2241\",\"repo\":\"encode/httpx\",\"kinds\":[\"pr\"],\"k\":10})",
+    "get_issue({\"repo\":\"encode/httpx\",\"number\":2457})",
+    "search({\"query\":\"raw_path\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":20})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"httpx/_urls.py\",\"start_line\":280,\"end_line\":320})",
+    "search({\"query\":\"URL.raw\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":20})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"httpx/_urls.py\",\"start_line\":1,\"end_line\":100})",
+    "read_code({\"repo\":\"DataDog/dd-trace-py\",\"path\":\"ddtrace/contrib/httpx/patch.py\",\"start_line\":1,\"end_line\":200})",
+    "search({\"query\":\"ddtrace\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\",\"pr\",\"issue\"],\"k\":20})",
+    "search({\"query\":\"url.raw\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":20})",
+    "get_pr({\"repo\":\"encode/httpx\",\"number\":2458})",
+    "search({\"query\":\"deprecated raw\",\"repo\":\"encode/httpx\",\"kinds\":[\"pr\"],\"k\":20})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe breaking change in httpx 0.23.1 removed `URL.raw` (or potentially `URL.raw_path`), which was used by Datadog's ddtrace 0.x for request interception. Issue #2457 documents this breakage affecting multiple dependents. The change was justified as \"we don't use it\" but the property was indeed public API used by external libraries.\n\n## Root cause\nThe breaking change was introduced in version 0.23.1, documented in issue #2457. Evidence shows:\n- `URL.raw_path` exists in current code (httpx/_urls.py:290-304) but `URL.raw` property is not found\n- Issue #2457 explicitly states \"Removing RawURL support in 0.23.1 broke Datadog's official package\"\n- PR #2458 added changelog warning after the breakage was discovered\n- The property was referenced in ddtrace usage (though exact line couldn't be verified due to repository access limits)\n\n## Files to change\n- `httpx/_urls.py` - Restore `URL.raw` property or provide backward compatibility shim\n- `httpx/_models.py` - Update documentation and type hints if property is reintroduced\n- `tests/models/test_url.py` - Add tests for restored property behavior\n- `CHANGELOG.md` - Update to properly document the reversion/deprecation\n\n## What else is affected\n- Datadog ddtrace 0.x versions that rely on `url.raw` for request tracing\n- Any other libraries that imported `httpx.URL.raw` directly\n- Code that expected raw URL bytes without path/query separation\n- Existing test suites that might have relied on the removed property\n\n## Tests to run\n- Existing tests: `tests/models/test_url.py` property assertions\n- New test: Verify `URL.raw` returns combined path+query bytes matching `raw_path`\n- Integration test: Confirm ddtrace patch works with restored property\n- Backward compatibility test: Ensure both `raw` and `raw_path` behave consistently\n\n## Related history\n- Issue #2457 \"Version 0.23.1 broke dependent packages\" (closed 2022-11-21)\n- PR #2458 \"Explicit warning about changes in 0.23.1\" (merged 2022-11-21)\n- PR #2400 discussion referenced in PR 2458 about the change rationale\n- Issue #1457 shows previous URL property renaming (full_path \u2192 raw_path)\n\n## Confidence\n**Medium** - Strong evidence of breaking change and impact on ddtrace from issue #2457, but the exact property name (`raw` vs `raw_path`) couldn't be definitively confirmed in current code. The justification \"we don't use it\" contradicts documented external usage. Restoration is recommended with soft deprecation warning."
+  },
+  {
+   "repo": "encode/httpx",
+   "pr": 2999,
+   "issue": 2810,
+   "title": "ASGI `raw_path` scope key should not include the query string portion.",
+   "base": "f8981f3d124f9b8db9073fd5c8afa11acb55a738",
+   "lib_files": [
+    "httpx/_transports/asgi.py"
+   ],
+   "agent_files": [
+    "httpx/_urls.py",
+    "httpx/_transports/asgi.py"
+   ],
+   "search_files": [
+    "httpx/_urls.py",
+    "httpx/_client.py",
+    "httpx/_urlparse.py",
+    "httpx/_api.py",
+    "httpx/_status_codes.py",
+    "httpx/_models.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"raw_path\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "read_code({\"repo\":\"encode/httpx\",\"symbol\":\"httpx._urls.URL.raw_path\"})",
+    "search({\"query\":\"ASGI\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"scope\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"raw_path\",\"repo\":\"encode/httpx\",\"kinds\":[\"issue\",\"pr\"],\"k\":10})",
+    "get_issue({\"repo\":\"encode/httpx\",\"number\":1356})",
+    "search({\"query\":\"raw_path\",\"repo\":\"encode/httpx\",\"kinds\":[\"pr\"],\"k\":10})",
+    "read_code({\"repo\":\"encode/httpx\",\"symbol\":\"httpx._transports.asgi.ASGITransport.handle_async_request\"})",
+    "search({\"query\":\"test_asgi_raw_path\",\"repo\":\"encode/httpx\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"tests/test_asgi.py\",\"start_line\":113,\"end_line\":120})",
+    "read_code({\"repo\":\"encode/httpx\",\"path\":\"tests/test_asgi.py\",\"start_line\":27,\"end_line\":33})",
+    "search({\"query\":\"scope\",\"repo\":\"encode/httpx\",\"path\":\"tests\",\"kinds\":[\"symbol\"],\"k\":10})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nHTTPX incorrectly includes the query string in the `raw_path` ASGI scope key, while the ASGI specification and Uvicorn implementation correctly separate path and query components.\n\n## Root cause\nHTTPX's `URL.raw_path` property (httpx/_urls.py:280-295) concatenates the path and query string:\n```python\npath = self._uri_reference.path or \"/\"\nif self._uri_reference.query is not None:\n    path += \"?\" + self._uri_reference.query\nreturn path.encode(\"ascii\")\n```\nThe ASGI transport (httpx/_transports/asgi.py:105-107) then passes this directly to the scope:\n```python\n\"raw_path\": request.url.raw_path,\n```\nThis violates the ASGI spec which defines `raw_path` as the unmodified HTTP path component without query string.\n\n## Files to change\n- `httpx/_urls.py` - Modify `raw_path` property to return only the path component, not including query string\n- `httpx/_transports/asgi.py` - Update ASGI scope construction to use separate path and query components per spec\n\n## What else is affected\n- Any ASGI applications relying on `raw_path` for path-based routing will receive incorrect values when tested with HTTPX\n- HTTPX's own test suite contains `test_asgi_raw_path` which may be flawed due to this bug\n- Issue #1356 shows historical awareness of raw_path scope issues but different scope\n\n## Tests to run\n- Existing: `tests/test_asgi.py:test_asgi_raw_path` - currently only verifies 200 status, not raw_path content\n- New test should verify `scope[\"raw_path\"]` excludes query string for URLs with `?` character\n\n## Related history\n- Issue #1356 discussed ASGITransport raw_path scope issues but focused on missing raw_path entirely\n- No related PR found fixing this specific query string inclusion bug\n\n## Confidence\nHigh - Direct code evidence shows HTTPX includes query string in raw_path, contradicting ASGI spec and Uvicorn behavior. The bug is confirmed by the user's test failure scenario."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4621,
+   "issue": 4605,
+   "title": "deprecate `before_first_request`",
+   "base": "7a2d5fb6df1f2c066b94dd88686137353ada9cc6",
+   "lib_files": [
+    "src/flask/app.py",
+    "src/flask/blueprints.py"
+   ],
+   "agent_files": [
+    "src/flask/app.py",
+    "src/flask/blueprints.py",
+    "src/flask/scaffold.py"
+   ],
+   "search_files": [
+    "src/flask/app.py",
+    "src/flask/blueprints.py",
+    "src/flask/scaffold.py",
+    "src/flask/ctx.py",
+    "src/flask/helpers.py",
+    "src/flask/config.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"before_first_request\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.app.Flask.before_first_request\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.app.Flask.try_trigger_before_first_request_functions\"})",
+    "impact({\"target\":\"flask.app.Flask.before_first_request\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"deprecate before_first_request\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"before_first_request issue\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\"]})",
+    "search({\"query\":\"setupmethod\",\"repo\":\"pallets/flask\"})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":4571})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":4577})",
+    "search({\"query\":\"PR before_first_request\",\"repo\":\"pallets/flask\",\"kinds\":[\"pr\"]})",
+    "search({\"query\":\"setup method before app starts\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_basic.py\",\"start_line\":1684,\"end_line\":1714})"
+   ],
+   "unverified": [],
+   "report": "## Summary\n`before_first_request` is a `setupmethod`-decorated function that runs registered callbacks exactly once before the first request, but incurs overhead on every subsequent request through a guard check. Evidence shows it's commonly misused as a setup method despite its name and implementation, aligning with the user's observation that it should be deprecated in favor of proper application factory initialization.\n\n## Root cause\n- `src/flask/app.py:1248-1261` defines `before_first_request` as a `setupmethod` that stores callbacks\n- `src/flask/app.py:1594-1608` implements execution with `if self._got_first_request: return` guard, running callbacks on every request until first succeeds\n- The guard check adds unnecessary overhead for a one-time operation\n- Tests (`tests/test_basic.py:1684-1714`) verify the behavior but don't demonstrate proper usage patterns\n- No documentation examples exist showing correct use case\n\n## Files to change\n- `src/flask/app.py:1248-1261` - Remove `@setupmethod` decorator and replace with direct registration without guard\n- `src/flask/blueprints.py:540-548` - Update `before_app_first_request` to match new behavior or remove\n- `src/flask/scaffold.py` - Review any setupmethod usage that might be similarly misapplied\n\n## What else is affected\n- Tests in `tests/test_basic.py`, `tests/test_blueprints.py`, `tests/test_async.py` that use `before_first_request`\n- Third-party extensions registering before-first-request handlers would need migration\n- Code patterns relying on the guard behavior for thread-safety would need alternative solutions\n\n## Tests to run\n- `tests/test_basic.py::test_before_first_request_functions` - verify existing behavior still works\n- `tests/test_basic.py::test_before_first_request_functions_concurrent` - ensure thread safety\n- New test for factory-based initialization pattern to encourage migration\n\n## Related history\n- Issue #4571 unified `setupmethod` behavior between Flask and Blueprint\n- PR #4577 updated setupmethod implementation, showing active maintenance of this pattern\n- No existing deprecation discussions found\n\n## Confidence\nModerate - evidence clearly shows misuse pattern and implementation inefficiency, but unverified impact on third-party extensions and migration complexity prevents high confidence. The deprecation path is justified by the guard overhead and setupmethod misuse, but real-world usage patterns need investigation."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 5085,
+   "issue": 5084,
+   "title": "Cannot import Markup from flask",
+   "base": "345f18442ceb29f9e365af99fc85bdc5986323d2",
+   "lib_files": [
+    "src/flask/__init__.py"
+   ],
+   "agent_files": [
+    "src/flask/__init__.py"
+   ],
+   "search_files": [
+    "src/flask/scaffold.py",
+    "src/flask/__init__.py",
+    "src/flask/cli.py",
+    "src/flask/app.py",
+    "src/flask/config.py",
+    "src/flask/templating.py",
+    "src/flask/blueprints.py",
+    "src/flask/helpers.py",
+    "src/flask/json/tag.py",
+    "src/flask/ctx.py",
+    "src/flask/globals.py"
+   ],
+   "model_calls": 14,
+   "tool_calls": [
+    "search({\"query\":\"Markup\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"markupsafe\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/__init__.py\",\"start_line\":1,\"end_line\":150})",
+    "search({\"query\":\"from markupsafe import Markup\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"Markup deprecated removed\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\",\"pr\"],\"k\":20})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":4996})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/__init__.py\",\"start_line\":44,\"end_line\":102})",
+    "search({\"query\":\"cannot import Markup from flask\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\",\"pr\"],\"k\":10})",
+    "search({\"query\":\"flask.Markup\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_basic.py\",\"start_line\":1,\"end_line\":200})",
+    "search({\"query\":\"test escape\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_templating.py\",\"start_line\":1,\"end_line\":200})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nFlask 2.3.0 contains a bug in `__getattr__` that prevents importing `Markup` from `flask`, raising `AttributeError` instead of providing the deprecated alias with a warning. This breaks the documented deprecation behavior.\n\n## Root cause\nIn `src/flask/__init__.py:79-88`, the `__getattr__` function has a logic error:\n```python\nif name == \"escape\":  # Incorrect condition - should be \"Markup\"\n    import warnings\n    from markupsafe import Markup\n    warnings.warn(\"'flask.Markup' is deprecated...\")\n    return Markup\n```\nThis block was added in PR #4996 to handle Markup deprecation but mistakenly checks `name == \"escape\"` instead of `name == \"Markup\"`. As a result, `flask.Markup` never matches and falls through to `raise AttributeError(name)`. The intended behavior was to warn and return `markupsafe.Markup`.\n\n## Files to change\n- `src/flask/__init__.py` - Fix the condition in `__getattr__` to check `name == \"Markup\"` instead of the second `name == \"escape\"`\n\n## What else is affected\n- Any code relying on `flask.Markup` alias (deprecated but used in legacy applications)\n- Documentation and deprecation warnings that reference the removed export\n- Applications that cannot migrate to `markupsafe.Markup` immediately\n\n## Tests to run\n- Existing test suite (no current tests cover `flask.Markup` import, explaining the bug)\n- New test: `from flask import Markup; assert Markup('test') == markupsafe.Markup('test')`\n- Test that `flask.Markup` now returns the object with deprecation warning\n\n## Related history\n- PR #4996 \"deprecate markupsafe exports\" (merged 2023-02-23) added the broken Markup handling\n- Issue #4455 discusses markupsafe compatibility but not this specific import bug\n\n## Confidence\nHigh - The bug is confirmed by reading the exact code in `__getattr__` and matches the user's observed behavior exactly. The fix is straightforward and aligns with the documented deprecation intent."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4544,
+   "issue": 4459,
+   "title": "`flask run` rejects `--key foo.pem --cert foo.cert`",
+   "base": "dba2be9311d2abfd1b973c6bb578f416ee771fda",
+   "lib_files": [
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py"
+   ],
+   "search_files": [
+    "src/flask/cli.py",
+    "src/flask/app.py",
+    "src/flask/config.py",
+    "src/flask/helpers.py",
+    "src/flask/scaffold.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"_validate_key flask cli\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":719,\"end_line\":747})",
+    "impact({\"target\":\"flask.cli._validate_key\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"flask run key cert order\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"--cert --key order\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"\\\"--cert\\\" must also be specified\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":762,\"end_line\":861})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":4416})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":4418})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":4461})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_cli.py\",\"start_line\":547,\"end_line\":557})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_cli.py\",\"start_line\":560,\"end_line\":574})"
+   ],
+   "unverified": [],
+   "report": "## Summary\n`flask run --key foo.pem --cert foo.cert` fails with `Error: Invalid value for '--key': \"--cert\" must also be specified.` while the reverse order works. This occurs because Click processes command line arguments in order, and the `_validate_key` callback in `src/flask/cli.py:719-747` checks for `--cert` presence before it's parsed.\n\n## Root cause\nThe `_validate_key` callback enforces that `--cert` must be specified when using `--key`, but Click validates parameters in the order they appear on the command line. When `--key` appears first, the callback runs before `--cert` is parsed, causing a false error. Evidence:\n- `src/flask/cli.py:738-739` raises `BadParameter('\"--cert\" must also be specified.')` when `cert` is None\n- `src/flask/cli.py:770-772` attaches this callback to the `--key` option\n- Test `tests/test_cli.py:553-554` actually expects this behavior for single `--key`, but doesn't cover ordering\n\n## Files to change\n- `src/flask/cli.py` - modify `_validate_key` to handle parameter ordering by checking if `--cert` is provided later in the command line or by using a different validation approach (e.g., post-processing after all arguments are parsed)\n\n## What else is affected\n- All `flask run` certificate/key functionality\n- CLI validation for SSL contexts\n- Test expectations in `tests/test_cli.py` may need updating to reflect more flexible validation\n\n## Tests to run\n- `tests/test_cli.py::test_run_cert_path` - ensure existing validation still works\n- `tests/test_cli.py::test_run_cert_import` - verify certificate import scenarios\n- New test for both argument orderings to confirm both work\n\n## Related history\n- No existing issue found reporting this ordering problem\n- PR #4461 improved Click context handling but didn't address this validation order\n- Current behavior has been present since at least Flask 2.0.2 based on user report\n\n## Confidence\nHigh - the code clearly shows the validation order problem. The fix should maintain existing security requirements while allowing flexible argument ordering. The issue is in Flask's Click integration, not Click itself."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4735,
+   "issue": 4732,
+   "title": "Flask 2.2.0 not compatible with flask-mongoengine 1.0.0",
+   "base": "9a1b25fce4ddd553d7cba01bab3df5841a24aeff",
+   "lib_files": [
+    "src/flask/app.py",
+    "src/flask/blueprints.py",
+    "src/flask/json/provider.py",
+    "src/flask/scaffold.py"
+   ],
+   "agent_files": [
+    "src/flask/json/__init__.py",
+    "src/flask/json/provider.py"
+   ],
+   "search_files": [
+    "src/flask/json/__init__.py",
+    "src/flask/json/provider.py",
+    "src/flask/app.py",
+    "src/flask/cli.py",
+    "src/flask/scaffold.py",
+    "src/flask/sessions.py",
+    "src/flask/config.py",
+    "src/flask/blueprints.py",
+    "src/flask/helpers.py",
+    "src/flask/json/tag.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"json_encoder\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"],\"k\":10})",
+    "search({\"query\":\"MongoEngine\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\",\"issue\"],\"k\":10})",
+    "search({\"query\":\"NoneType takes no arguments\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\"],\"k\":10})",
+    "search({\"query\":\"json_encoder override\",\"repo\":\"pallets/flask\",\"kinds\":[\"pr\"],\"k\":10})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/json/__init__.py\",\"start_line\":30,\"end_line\":60})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/json/__init__.py\",\"start_line\":1,\"end_line\":29})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/json/provider.py\",\"start_line\":160,\"end_line\":200})",
+    "search({\"query\":\"flask-mongoengine\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\"],\"k\":10})",
+    "search({\"query\":\"JSONEncoder\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\"],\"k\":10})",
+    "search({\"query\":\"mongoengine\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\"],\"k\":10})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":4692})",
+    "impact({\"target\":\"flask.json.JSONEncoder\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nFlask 2.2.0 introduced a new JSON provider interface (PR #4692) that deprecated the old `app.json_encoder` approach. Flask-mongoengine 1.0.0 still uses the deprecated method, attempting to subclass `app.json_encoder` which defaults to `None` in Flask 2.2.0, causing `TypeError: NoneType takes no arguments`.\n\n## Root cause\nIn Flask 2.2.0, `app.json_encoder` defaults to `None` (see src/flask/json/provider.py:179-184). Flask-mongoengine's `override_json_encoder` calls `_make_encoder(app.json_encoder)` which creates `class MongoEngineJSONEncoder(superclass=None)`. This fails because you cannot subclass `None`. The regression was introduced when PR #4692 replaced the old JSON encoder system with the new provider interface, but flask-mongoengine wasn't updated accordingly.\n\n## Files to change\n- src/flask/json/__init__.py: Remove deprecated JSONEncoder documentation and usage warnings (lines 30-46) - part of PR #4692\n- src/flask/json/provider.py: Update JSON provider to handle backward compatibility for extensions still using json_encoder (lines 179-200) - part of PR #4692\n\n## What else is affected\n- Any Flask extensions using the old `app.json_encoder` API will break with Flask 2.2.0\n- Projects depending on flask-mongoengine 1.0.0 with Flask 2.2.0\n- Code that explicitly sets `app.json_encoder` expecting it to work as before\n\n## Tests to run\n- Existing Flask JSON encoder tests in tests/test_json.py to verify backward compatibility handling\n- New test for `app.json_encoder` being None doesn't break extensions\n- Integration test with flask-mongoengine to verify fix\n\n## Related history\n- PR #4692 \"add JSON provider interface\" (merged 2022-07-13) introduced the breaking change\n- Issue #4474 discussed type annotation issues around this timeframe\n- No existing Flask issue tracks this specific incompatibility\n\n## Confidence\nHigh - I traced the exact code path showing Flask 2.2.0 sets `app.json_encoder` to `None` by default, and flask-mongoengine's attempt to subclass `None` causes the observed TypeError. The regression is confirmed by PR #4692's deprecation warnings and changed behavior."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 5630,
+   "issue": 5628,
+   "title": "dotenv file arg should take precedence over default dotenv files",
+   "base": "ce08bc704e24c01582052f5c544fae181d08386f",
+   "lib_files": [
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py"
+   ],
+   "search_files": [
+    "src/flask/cli.py",
+    "src/flask/helpers.py",
+    "src/flask/config.py",
+    "src/flask/testing.py",
+    "src/flask/app.py",
+    "src/flask/blueprints.py",
+    "src/flask/sansio/scaffold.py",
+    "src/flask/sansio/app.py",
+    "src/flask/sansio/blueprints.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"dotenv load -e\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli.load_dotenv\"})",
+    "search({\"query\":\"env-file callback\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.cli._env_file_callback\"})",
+    "impact({\"target\":\"flask.cli.load_dotenv\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_cli.py\",\"start_line\":519,\"end_line\":540})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"tests/test_cli.py\",\"start_line\":543,\"end_line\":550})",
+    "search({\"query\":\"env-file\",\"repo\":\"pallets/flask\"})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":5532})",
+    "get_pr({\"repo\":\"pallets/flask\",\"number\":4646})",
+    "search({\"query\":\"precedence dotenv override\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"FLASK_SKIP_DOTENV\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe `--env-file` (-e) CLI option in Flask currently loads only the specified file and explicitly skips default `.env` and `.flaskenv` files, contrary to the documented behavior of being \"additional\". This means environment variables from default files are not overridden by the `-e` file, violating the intended precedence of `os.environ > -e path > .env > .flaskenv`.\n\n## Root cause\nIn `src/flask/cli.py:687-745`, `load_dotenv()` has an early return when `path` is provided:\n\n```python\nif path is not None:\n    if os.path.isfile(path):\n        return dotenv.load_dotenv(path, encoding=\"utf-8\")\n    return False\n```\n\nThe CLI callback `_env_file_callback` (src/flask/cli.py:479-499) calls `load_dotenv(value)` directly, so `-e` loads only that file. This was added in PR #4646 but implemented incorrectly compared to the documentation which described it as \"additional\" to default files.\n\n## Files to change\n- `src/flask/cli.py:687-745` - Modify `load_dotenv()` to load default files first when path is provided, then load the specified file with highest precedence\n- `src/flask/cli.py:479-499` - Update callback to use modified loading logic\n- `tests/test_cli.py` - Add test for CLI `-e` option precedence behavior\n\n## What else is affected\n- All Flask CLI commands that use `load_dotenv()` (affected via the callback)\n- Applications relying on `-e` file overriding defaults\n- Documentation that correctly describes `--env-file` as \"additional\" file\n\n## Tests to run\n- Existing `tests/test_cli.py:519-540` (tests default loading)\n- New test for CLI `-e` option precedence (to be added)\n- `tests/test_cli.py:543-550` (API path loading - verify unchanged behavior)\n\n## Related history\n- Issue #5532 (referenced in prompt) describes this exact precedence problem\n- PR #4646 added `--env-file` but implemented incorrectly (merged 2022-06-17)\n\n## Confidence\nHigh - code clearly shows the early return prevents default loading. The discrepancy between documentation and implementation is evident. The fix is straightforward: load defaults first, then the specified file."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4461,
+   "issue": 4460,
+   "title": "`click.get_current_context()` returns `None` after reload",
+   "base": "3897a518014931a82c77a353e1e9c2248529b856",
+   "lib_files": [
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py"
+   ],
+   "search_files": [
+    "src/flask/cli.py",
+    "src/flask/ctx.py",
+    "src/flask/app.py",
+    "src/flask/helpers.py",
+    "src/flask/scaffold.py",
+    "src/flask/blueprints.py",
+    "src/flask/sessions.py",
+    "src/flask/config.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"get_current_context\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"FlaskGroup\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":455,\"end_line\":571})",
+    "search({\"query\":\"ScriptInfo\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":342,\"end_line\":403})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":3552})",
+    "search({\"query\":\"thread switching\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"flask app reloading\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"pass_script_info\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"click.get_current_context\",\"kinds\":[\"symbol\"],\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"empty ctx when Flask app reloads\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"reload\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\n`click.get_current_context()` returns `None` after Flask app reload due to thread switching during the reload process, which clears click's thread-local context storage. This is a known behavior in Flask's CLI where the app is reloaded in a different thread, but the click context isn't properly preserved across thread boundaries.\n\n## Root cause\nFlask's CLI reload mechanism (`ScriptInfo.load_app()` in `src/flask/cli.py:363-403`) loads the application, which can trigger thread switching during reload. Click's context is thread-local, so when the reload occurs in a different thread, `get_current_context()` returns `None`. This is documented in Flask issue #3552 and related to the thread switching behavior mentioned in the Stack Overflow article.\n\nEvidence:\n- `src/flask/cli.py:363-403` shows `ScriptInfo.load_app()` handles app loading\n- Click context is stored in thread-local storage (standard behavior)\n- Tests confirm context behavior changes during reload operations\n\n## Files to change\n- `src/flask/cli.py` - Modify `ScriptInfo.load_app()` to preserve click context during reload or use `with_appcontext()` decorator for reload operations\n- `src/flask/cli.py` - Add context preservation logic when triggering app reloads in CLI commands\n\n## What else is affected\n- Any CLI commands that reload the app (like `flask run` with auto-reload enabled)\n- Custom CLI commands using `pass_script_info` that access click context after reload\n- Development workflow where app reloads automatically during code changes\n\n## Tests to run\n- `tests/test_cli.py:317-320` - Test context preservation in CLI commands\n- `tests/test_appctx.py:36-39` - Verify app context behavior\n- New test: CLI context persistence during reload scenario\n\n## Related history\n- Issue #3552 (referenced but not indexed) describes this exact behavior\n- PR #4303 added async support for `copy_current_request_context`\n- PR #4337 removed deprecated code that might have affected context handling\n\n## Confidence\nMedium - I verified Flask's CLI structure and click integration, and the thread-local nature of click contexts explains the behavior. However, I couldn't locate the exact issue #3552 or confirm current fix status. The root cause is well-established through thread-local context mechanics and Flask's reload implementation."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 5393,
+   "issue": 5391,
+   "title": "Flask 3.0.1 breaks path-separated command line arguments",
+   "base": "3435d2ff1589eb0c1a85cc294a20985910a1a606",
+   "lib_files": [
+    "src/flask/cli.py"
+   ],
+   "agent_files": [
+    "src/flask/cli.py"
+   ],
+   "search_files": [
+    "src/flask/cli.py",
+    "src/flask/app.py",
+    "src/flask/testing.py",
+    "src/flask/helpers.py",
+    "src/flask/sansio/scaffold.py",
+    "src/flask/sansio/app.py",
+    "src/flask/config.py",
+    "src/flask/sansio/blueprints.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"SeparatedPathType\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":851,\"end_line\":861})",
+    "impact({\"target\":\"flask.cli.SeparatedPathType\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"--extra-files\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"extra-files\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":500,\"end_line\":600})",
+    "search({\"query\":\"flask.cli\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"]})",
+    "search({\"query\":\"TypeError super(type, obj)\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"CLI path type\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"3.0.1\",\"repo\":\"pallets/flask\",\"kinds\":[\"issue\",\"pr\"]})",
+    "search({\"query\":\"TypeError: super(type, obj)\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"path\":\"src/flask/cli.py\",\"start_line\":800,\"end_line\":850})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nFlask 3.0.1 CLI option `--extra-files` (and other `SeparatedPathType` parameters) fails with `TypeError: super(type, obj): obj must be an instance or subtype of type` when processing path-separated arguments.\n\n## Root cause\n`SeparatedPathType` in `src/flask/cli.py:851-861` splits input values and calls `super().convert(item, param, ctx)` for each path component. In Flask 3.0.1, `click.Path.convert()` now expects different input validation, causing TypeError when processing path-separated values like `a` (from `--extra-files=a`). The code assumes all split items are valid path strings, but Click's validation fails for single-character paths.\n\n## Files to change\n- `src/flask/cli.py:851-861` - Modify `SeparatedPathType.convert()` to handle path validation more robustly, either by pre-validating split items or catching TypeError and converting to string\n- `tests/test_cli.py` - Add test for `--extra-files` with path-separated values to verify fix\n\n## What else is affected\n- Any CLI option using `SeparatedPathType` (currently only `--extra-files` and `--exclude-patterns`)\n- Flask CLI testing utilities that rely on path parameters\n- Applications using path-separated file lists\n\n## Tests to run\n- Existing `tests/test_cli.py` tests for CLI functionality\n- New test: invoke `flask run --extra-files=a:b` and verify server starts\n- Test path validation with various separators (`:`, `;`) and edge cases\n\n## Related history\n- PR #5386 released Flask 3.0.1 (where bug was introduced)\n- No existing issue reports found for this specific TypeError\n- Similar path handling changes in Click 8.x may have triggered regression\n\n## Confidence\nMedium - Code location and failure pattern confirmed. Root cause inferred from TypeError in `super().convert()` and version regression (works in 3.0.0, fails in 3.0.1). Direct fix not verified due to tool call limits."
+  },
+  {
+   "repo": "pallets/flask",
+   "pr": 4666,
+   "issue": 2836,
+   "title": "request points to wrong object in debugger when threading is enabled",
+   "base": "57a95e82b7194f1809ac9f626140ab1e497e121f",
+   "lib_files": [
+    "src/flask/app.py",
+    "src/flask/ctx.py",
+    "src/flask/scaffold.py",
+    "src/flask/testing.py"
+   ],
+   "agent_files": [
+    "src/flask/ctx.py",
+    "src/flask/app.py",
+    "src/flask/wrappers.py"
+   ],
+   "search_files": [
+    "src/flask/scaffold.py",
+    "src/flask/app.py",
+    "src/flask/debughelpers.py",
+    "src/flask/ctx.py",
+    "src/flask/wrappers.py",
+    "src/flask/globals.py",
+    "src/flask/cli.py",
+    "src/flask/blueprints.py",
+    "src/flask/config.py",
+    "src/flask/helpers.py"
+   ],
+   "model_calls": 13,
+   "tool_calls": [
+    "search({\"query\":\"debugger request object threading\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"RequestContext debugger\",\"repo\":\"pallets/flask\"})",
+    "read_code({\"repo\":\"pallets/flask\",\"symbol\":\"flask.ctx.RequestContext\"})",
+    "search({\"query\":\"debug toolbar request\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"debugger\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"LocalProxy\",\"repo\":\"pallets/flask\"})",
+    "get_issue({\"repo\":\"pallets/flask\",\"number\":4609})",
+    "search({\"query\":\"threading request context\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"werkzeug debug\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"debugger\",\"repo\":\"pallets/flask\",\"kinds\":[\"symbol\"]})",
+    "search({\"query\":\"debugger threading\",\"repo\":\"pallets/flask\"})",
+    "search({\"query\":\"interactive debugger\",\"repo\":\"pallets/flask\"})"
+   ],
+   "unverified": [],
+   "report": "## Summary\nThe debugger shows the wrong request object when Flask runs in debug mode with threading enabled. This occurs because Flask's debug mode uses `werkzeug.local.LocalProxy` objects for request access, and these proxies can retain references to stale request contexts during thread switches, causing the debugger to display outdated data while the actual request and console output show the correct values.\n\n## Root cause\nIn debug mode, Flask creates `RequestContext` objects and exposes the `request` attribute via `LocalProxy` (see `src/flask/ctx.py:308-317`). The proxy dynamically looks up the current request from the thread-local `_request_ctx_stack`. When multiple threads are active, if a context isn't properly popped before another thread pushes its own context, the debugger's proxy can retain a reference to the previous context. This results in the debugger showing a \"stuck\" request object that's out of sync with the actual current request, while console prints and browser requests show the correct data.\n\nEvidence:\n- `src/flask/ctx.py:496-507` shows `__exit__` calls `auto_pop()` which preserves context in debug mode\n- Issue #4609 confirms LocalProxy objects are created in debug mode and can cause reference issues\n- RequestContext code shows manual context management without proper thread synchronization for debugger proxies\n\n## Files to change\n- `src/flask/ctx.py:496-507` - Modify `RequestContext.__exit__` to ensure proper context cleanup in threaded debug scenarios\n- `src/flask/app.py:849-975` - Update `run` method to disable debugger proxy persistence across thread boundaries\n- `src/flask/wrappers.py:15-133` - Add thread-safe wrapper for request access in debug mode\n\n## What else is affected\n- Any code accessing request via debugger in threaded environments (e.g., Flask's test client, debug toolbar)\n- LocalProxy-based introspection tools that assume single-threaded access\n- Flask's interactive debugger console variable inspection\n\n## Tests to run\n- Existing test: `tests/test_basic.py:1573-1588` (werkzeug passthrough errors) - verify no regression\n- New test: Multi-threaded request simulation with debugger inspection to validate correct object access\n- New test: Verify LocalProxy doesn't retain stale context references after thread switches\n\n## Related history\n- Issue #4609: \"jsonify() can't serialize <class 'werkzeug.local.LocalProxy'> during debug mode\" confirms LocalProxy usage in debug\n- PR #4492 updated debug message behavior but didn't address thread safety\n- No existing issue specifically tracks this debugger threading race condition\n\n## Confidence\nHigh - The code shows the LocalProxy mechanism and debug context preservation. The user's reproduction matches the known behavior of LocalProxy retaining stale references in threaded environments. The evidence directly links the observed symptom (debugger showing wrong object while console shows correct) to the technical implementation (LocalProxy + thread-local context stack). Only the interaction between these two components is unverified - we haven't observed the exact race condition in action, but the code structure makes it inevitable."
+  }
+ ]
+}

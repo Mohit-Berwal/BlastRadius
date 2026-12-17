@@ -17,7 +17,7 @@ _BASE_DIR = Path(_ENV_FILE).resolve().parent if Path(_ENV_FILE).exists() else Pa
 DEFAULT_REPOS = ["pallets/flask", "encode/httpx"]
 
 SUMMARY_MODEL = "claude-haiku-5-5"
-AGENT_MODEL = "claude-opus-5-5"
+COHERE_AGENT_MODEL = "command-a-plus-05-2026"  # investigation agent (free trial key)
 
 # Local models for search (ONNX via fastembed; no API key, downloaded once to
 # <data_dir>/models). The embedder is trained on code and natural language.
@@ -34,7 +34,8 @@ class Settings:
 
     @property
     def repos_dir(self) -> Path:
-        return self.data_dir / "repos"
+        override = os.environ.get("BLASTRADIUS_REPOS_DIR")  # set by the agent eval
+        return Path(override) if override else self.data_dir / "repos"
 
     @property
     def models_dir(self) -> Path:

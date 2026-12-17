@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from importlib import resources
 
 import psycopg
@@ -9,7 +10,10 @@ from blastradius.config import get_settings
 
 
 def connect(url: str | None = None) -> psycopg.Connection:
-    return psycopg.connect(url or get_settings().database_url, row_factory=dict_row)
+    """Connect; BLASTRADIUS_SCHEMA (set by the agent eval) selects another schema."""
+    schema = os.environ.get("BLASTRADIUS_SCHEMA")
+    kw = {"options": f"-c search_path={schema},public"} if schema else {}
+    return psycopg.connect(url or get_settings().database_url, row_factory=dict_row, **kw)
 
 
 def migrate(conn: psycopg.Connection) -> list[str]:

@@ -47,8 +47,11 @@ def _items(conn: psycopg.Connection, repo_id: int) -> list[tuple[str, str, str]]
 
 
 def embed_repo(conn: psycopg.Connection, repo_id: int, batch: int = 64,
-               progress: Callable[[int, int], None] | None = None) -> dict[str, int]:
+               progress: Callable[[int, int], None] | None = None,
+               embed_fn: Callable[[list[str]], list] | None = None) -> dict[str, int]:
     from blastradius.search.models import embed_documents
+
+    embed_fn = embed_fn or embed_documents
 
     register_vector(conn)
     items = {(k, key): text for k, key, text in _items(conn, repo_id)}
@@ -67,7 +70,7 @@ def embed_repo(conn: psycopg.Connection, repo_id: int, batch: int = 64,
     todo.sort(key=lambda kt: len(kt[1]))
     for i in range(0, len(todo), batch):
         chunk = todo[i : i + batch]
-        vectors = embed_documents([t for _, t in chunk])
+        vectors = embed_fn([t for _, t in chunk])
         with conn.transaction(), conn.cursor() as cur:
             cur.executemany(
                 """INSERT INTO embeddings (repo_id, kind, key, model, text_hash, embedding)

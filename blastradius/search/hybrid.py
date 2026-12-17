@@ -98,7 +98,9 @@ def _details(conn: psycopg.Connection, kind: str, keys: list[str]) -> dict[str, 
 
 
 def search(conn: psycopg.Connection, query: str, repos: list[str] | None = None,
-           kinds: tuple[str, ...] = KINDS, k: int = 10, use_rerank: bool = True) -> list[dict]:
+           kinds: tuple[str, ...] = KINDS, k: int = 10, use_rerank: bool = True,
+           retrievers: tuple[str, ...] = ("fts", "vec")) -> list[dict]:
+    """Top k results. `retrievers` switches a leg off for ablations (see evals/)."""
     from blastradius.search.models import embed_query, rerank
 
     register_vector(conn)
@@ -106,15 +108,16 @@ def search(conn: psycopg.Connection, query: str, repos: list[str] | None = None,
         "SELECT id FROM repos WHERE %(r)s::text[] IS NULL OR full_name = ANY(%(r)s)", {"r": repos})]
     terms = query_terms(query)
     tsq = " | ".join(terms)
-    qv = embed_query(query)
+    qv = embed_query(query) if "vec" in retrievers else None
 
     fused: dict[tuple[str, str], dict] = {}
     for kind in kinds:
         legs = []
-        if tsq:
+        if tsq and "fts" in retrievers:
             legs.append(("fts", conn.execute(_FTS[kind], {"t": tsq, "repos": repo_ids, "n": PER_LEG}).fetchall()))
-        legs.append(("vec", conn.execute(_VEC[kind], {"v": qv, "m": EMBED_MODEL, "repos": repo_ids,
-                                                      "n": PER_LEG}).fetchall()))
+        if qv is not None:
+            legs.append(("vec", conn.execute(_VEC[kind], {"v": qv, "m": EMBED_MODEL, "repos": repo_ids,
+                                                          "n": PER_LEG}).fetchall()))
         for leg, rows in legs:
             for rank, row in enumerate(rows, 1):
                 c = fused.setdefault((kind, row["key"]), {"rrf": 0.0, "ranks": {}})

@@ -280,6 +280,68 @@ def search(
 
 
 @app.command()
+def investigate(
+    question: str = typer.Argument(..., help="A bug report or planned change, in plain English"),
+    repo: str = typer.Option(None, help="owner/name to investigate"),
+    max_steps: int = typer.Option(12, help="Max rounds of tool use"),
+    out: str = typer.Option(None, help="Also save the report to this file"),
+) -> None:
+    """Let the AI agent investigate: root cause, what else is affected, tests to run."""
+    from pathlib import Path
+
+    from rich.markdown import Markdown
+    from rich.markup import escape
+
+    from blastradius.agent.investigate import investigate as run_agent
+    from blastradius.agent.llm import ModelError
+    try:
+        r = run_agent(question, repo, max_steps,
+                      on_tool=lambda n, a: console.print(f"[dim]> {n} {escape(a[:140])}[/]"))
+    except (ModelError, ValueError) as e:
+        console.print(f"[red]{escape(str(e))}[/]")
+        raise typer.Exit(1) from None
+    console.print(Markdown(r.report))
+    if r.unverified:
+        console.print("[yellow]Citations that could not be verified:[/] " + escape("; ".join(r.unverified)))
+    console.print(f"[dim]{r.model_calls} model calls, {len(r.tool_calls)} tool calls[/]")
+    if out:
+        Path(out).write_text(r.report, encoding="utf-8")
+
+
+@app.command("eval")
+def eval_cmd(
+    limit: int = typer.Option(None, help="Only the first N cases (trial run)"),
+    out: str = typer.Option("eval_results", help="Folder for results.json and RESULTS.md"),
+    restart: bool = typer.Option(False, help="Discard an interrupted run (do this after changing the code)"),
+) -> None:
+    """Score search and impact on real issue/fix pairs, replayed before each fix (local, no API).
+
+    Interrupted runs continue where they stopped.
+    """
+    from pathlib import Path
+
+    from blastradius.evals import run as ev
+    data = ev.run(get_settings(), limit, restart, lambda i, n, c: print(f"[{i}/{n}] {c.repo} PR #{c.pr}", flush=True))
+    ev.save(data, Path(out))
+    print(ev.report(data))
+
+
+@app.command("eval-agent")
+def eval_agent_cmd(
+    n: int = typer.Option(20, help="Cases, sampled at random with a fixed seed"),
+    max_calls: int = typer.Option(300, help="Stop before exceeding this many model calls"),
+    out: str = typer.Option("eval_results"),
+) -> None:
+    """Score `investigate` on issues replayed before their fix. Uses the model API."""
+    from pathlib import Path
+
+    from blastradius.evals import agent as ev
+    data = ev.run(get_settings(), n, max_calls, lambda m: print(m, flush=True))
+    ev.save(data, Path(out))
+    print(ev.report(data))
+
+
+@app.command()
 def stats() -> None:
     """Show what's been ingested."""
     with db.connect() as conn:

@@ -13,8 +13,8 @@ Targets for development and the eval benchmark: `pallets/flask`, `encode/httpx`.
 | 1 | Repo clone, tree-sitter AST chunking, git history, GitHub PRs/issues, Claude summaries | **done** |
 | 2 | Dependency/call graph + blast-radius traversal | **done** |
 | 3 | Hybrid search (pgvector + Postgres FTS, RRF) + cross-encoder rerank | **done** |
-| 4 | Investigation agent + MCP server | MCP server **done**; agent next |
-| 5 | Eval suite (40-60 real bug PRs) + demo | |
+| 4 | Investigation agent + MCP server | **done** |
+| 5 | Eval: search and impact on 100 real issue/fix pairs, agent on 20 | **done** |
 
 ## Setup (Windows)
 
@@ -27,7 +27,9 @@ createdb -U postgres blastradius
 
 Phase 3 also needs the pgvector extension in Postgres (see below).
 
-Claude credentials: `ant auth login` (or set `ANTHROPIC_API_KEY`).
+`investigate` needs `COHERE_API_KEY` in `.env` (a free trial key works: 1,000 calls a
+month, non-commercial use). Only `summarize` needs Claude credentials
+(`ANTHROPIC_API_KEY` or `ant auth login`). Everything else runs locally.
 
 ## Usage
 
@@ -47,6 +49,76 @@ Claude credentials: `ant auth login` (or set `ANTHROPIC_API_KEY`).
 
 `summarize` needs Claude credentials; the shipped `summaries/*.jsonl` already
 cover every library symbol, and `ingest` loads them.
+
+## Results
+
+Measured on 100 real issues and the merged PRs that closed them (74 Flask, 26
+httpx). Each case is replayed on the repo **as it was just before the fix**, so
+neither the fix nor later history is visible. The baseline ignores the question
+and always lists the most frequently changed files.
+
+**Finding the code from the issue text** (about 23 library files to choose from):
+
+| | right file ranked 1st | in top 3 | in top 5 |
+|---|---|---|---|
+| most-changed files (baseline) | 33% | 54% | 60% |
+| keyword only | 27% | 54% | 72% |
+| vector only | **68%** | 83% | 85% |
+| hybrid (RRF) | 61% | 83% | 87% |
+| hybrid + rerank (what `search` uses) | 60% | **84%** | **91%** |
+
+**Predicting the test files a PR changes** (54 PRs):
+
+| | correct file ranked 1st | in top 3 | share found in top 5 |
+|---|---|---|---|
+| most-changed files (baseline) | 20% | 48% | 52% |
+| dependency graph | 30% | 59% | 59% |
+| git co-change | **48%** | 65% | 73% |
+| graph + co-change | **48%** | **69%** | **77%** |
+
+What this shows:
+
+- Search clearly beats the baseline (+31 points in the top 5, 95% interval +21 to +41).
+- Vector search does most of the work. Reranking helps the top 5 slightly (+4, interval
+  +1 to +8) but not the top result, and on httpx it ranked the right file first less often.
+- Git history is the best predictor of which tests change. Adding the graph gives no
+  statistically clear gain.
+- For predicting the *other library files* a PR changes (38 PRs), nothing clearly beat the
+  baseline, and the graph alone did worse: 34% of files found in the top 5 against 62%.
+  The graph lists what depends on a change, which is often not what gets edited with it.
+
+**The investigation agent**, on 20 of the 100 cases picked at random, with the same
+pre-fix snapshots (it sees only PRs and issues finished before the fix):
+
+| | right file ranked 1st | in top 3 | in top 5 | share of changed files found |
+|---|---|---|---|---|
+| search alone, same 20 cases | 70% | 90% | 95% | **90%** |
+| agent | **90%** | **100%** | **100%** | 86% |
+
+The agent put the right file first in 4 cases where search did not, and never the reverse
+(+20 points, 95% interval +5 to +40). It lists fewer files (1.6 on average), so it finds
+slightly fewer of *all* the files a fix touched. Reading its 20 reports against the real fixes,
+the stated cause was right in 15, partly right in 3 and wrong in 2; that is one reviewer's
+judgement (Claude's), not an automatic score. Proposed fixes were less reliable than the diagnosis.
+Per-case results: [eval_results/AGENT.md](eval_results/AGENT.md).
+
+Limits: 20 agent cases is a small sample; two small, well-known repos; files a PR changed stand in for "relevant" or
+"affected"; and the embedding and chat models may have seen this public code, and even its
+fixes, in training. Full
+tables with intervals: [eval_results/RESULTS.md](eval_results/RESULTS.md). Reproduce with
+`blastradius eval` (several hours on a laptop the first time, resumable, no API calls) and
+`blastradius eval-agent` (about 260 Cohere calls).
+
+## The investigation agent
+
+```powershell
+.venv\Scripts\blastradius investigate "session is lost when..." --repo pallets/flask
+```
+
+A Cohere model picks from `search`, `read_code`, `impact`, `get_pr` and `get_issue` for up
+to 12 rounds, then writes a report. Cited files, lines, PRs and issues are checked against
+what it actually looked at. That check does not cover its reasoning, which is sometimes
+wrong even when it states high confidence: treat the cause as a lead to verify.
 
 ## Using it from Claude Code (MCP)
 
@@ -103,7 +175,7 @@ heuristic over those counts.
 Known gaps: dynamic dispatch the code can't show statically. For example,
 Flask tests that call `client.get(...)` reach `Flask.wsgi_app` through
 werkzeug, so those tests link to the app only through the `app` fixture.
-Phase 5 measures how much this misses against real bug-fix PRs.
+See [Results](#results) for how well this predicts real changes.
 
 ## Installing pgvector on Windows (needed from Phase 3)
 
@@ -134,5 +206,7 @@ Phase 5 measures how much this misses against real bug-fix PRs.
 - `blastradius/search/embed.py`: incremental embedding of symbols, PRs, issues
 - `blastradius/search/hybrid.py`: full-text + vector retrieval, RRF, cross-encoder rerank
 - `blastradius/search/models.py`: local embedding/rerank models
+- `blastradius/agent/`: the `investigate` agent (tool loop, Cohere client, citation check)
+- `blastradius/evals/`: eval cases from history, pre-fix snapshots, metrics, report
 - `blastradius/mcp_server.py`: MCP server exposing search/impact/code/PR/issue tools
 - `blastradius/db/*.sql`: migrations
